@@ -168,9 +168,16 @@ namespace mySQL_Projektverwaltung
 
         private void button4_Click(object sender, EventArgs e)
         {
+            // Eine Instanz halten: ist das Fenster schon offen, nur nach vorne holen.
+            if (projAuswahl != null && !projAuswahl.IsDisposed)
+            {
+                if (projAuswahl.WindowState == FormWindowState.Minimized) { projAuswahl.WindowState = FormWindowState.Normal; }
+                projAuswahl.Activate();
+                return;
+            }
             projAuswahl = new ProjAuswahl();
             projAuswahl.TreeNodeClicked += ProjAuswahl_TreeNodeClicked;
-            projAuswahl.Show();
+            projAuswahl.Show(this);
 
         }
 

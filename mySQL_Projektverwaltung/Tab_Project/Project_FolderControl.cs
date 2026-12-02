@@ -324,8 +324,47 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
 
 
-        private void Folder_DragDrop(object sender, DragEventArgs e)
+        private bool copying; // verhindert ein zweites Drop, solange noch kopiert wird
+
+        /// <summary>Kopiert Dateien/Ordner in den Projektordner (läuft im Hintergrund-Thread, fasst keine Steuerelemente an).</summary>
+        private static void CopyDroppedItems(string[] items, string target)
         {
+            int n = 0;
+            foreach (string file in items)
+            {
+                n++;
+                Status.Set("Kopiere " + n + "/" + items.Length + ": " + System.IO.Path.GetFileName(file.TrimEnd(System.IO.Path.DirectorySeparatorChar)));
+                if (File.Exists(file))
+                {
+                    FileInfo fileInfo = new FileInfo(file);
+                    string baseName = fileInfo.Name.Substring(0, fileInfo.Name.Length - fileInfo.Extension.Length);
+                    string dest = target + System.IO.Path.DirectorySeparatorChar + fileInfo.Name;
+                    int x = 1;
+                    while (File.Exists(dest))
+                    {
+                        dest = target + System.IO.Path.DirectorySeparatorChar + baseName + "(" + x.ToString() + ")" + fileInfo.Extension;
+                        x++;
+                    }
+                    System.IO.File.Copy(file, dest);
+                }
+                else if (Directory.Exists(file))
+                {
+                    DirectoryInfo directoryInfo = new DirectoryInfo(file);
+                    string dest = target + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name;
+                    int x = 1;
+                    while (Directory.Exists(dest))
+                    {
+                        dest = target + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name + "(" + x.ToString() + ")";
+                        x++;
+                    }
+                    CopyDirectory(@file, dest, true);
+                }
+            }
+        }
+
+        private async void Folder_DragDrop(object sender, DragEventArgs e)
+        {
+            if (copying) { return; }
             // Handle FileDrop data.
             if (e.Data.GetDataPresent(DataFormats.FileDrop, true))
             {
@@ -359,35 +398,22 @@ namespace mySQL_Projektverwaltung.Tab_Project
                     }
 
 
-                    int i = 0;
-                    foreach (string file in files)
+                    // Kopieren im Hintergrund, damit die Oberfläche bei großen Dateien/Ordnern bedienbar bleibt.
+                    string target = folder;
+                    copying = true;
+                    listView_projfolder.Enabled = false;
+                    Cursor = Cursors.WaitCursor;
+                    try
                     {
-                        if (File.Exists(file))
-                        {
-                            FileInfo fileInfo = new FileInfo(file);
-                            if (File.Exists(folder + System.IO.Path.DirectorySeparatorChar + fileInfo.Name))
-                            {
-                                int x = 1;
-                                while (File.Exists(folder + System.IO.Path.DirectorySeparatorChar + fileInfo.Name.Substring(0, fileInfo.Name.Length - fileInfo.Extension.Length) + "(" + x.ToString() + ")" + fileInfo.Extension)) { x++; }
-                                System.IO.File.Copy(file, folder + System.IO.Path.DirectorySeparatorChar + fileInfo.Name.Substring(0, fileInfo.Name.Length - fileInfo.Extension.Length) + "(" + x.ToString() + ")" + fileInfo.Extension);
-                            }
-                            else System.IO.File.Copy(file, folder + System.IO.Path.DirectorySeparatorChar + fileInfo.Name);
-                        }
-                        else if (Directory.Exists(file))
-                        {
-                            DirectoryInfo directoryInfo = new DirectoryInfo(file);
-                            if (Directory.Exists(folder + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name))
-                            {
-                                int x = 1;
-                                while (Directory.Exists(folder + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name + "(" + x.ToString() + ")")) { x++; }
-                                //System.IO.Directory.Copy(file, folder + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name + "(" + x.ToString() + ")");
-                                CopyDirectory(@file, folder + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name + "(" + x.ToString() + ")", true);
-                            }
-                            else CopyDirectory(@file, folder + System.IO.Path.DirectorySeparatorChar + directoryInfo.Name, true);
-                        }
-
-                        i++;
+                        await Task.Run(() => CopyDroppedItems(files, target));
                     }
+                    finally
+                    {
+                        copying = false;
+                        listView_projfolder.Enabled = true;
+                        Cursor = Cursors.Default;
+                    }
+                    Status.Set("Kopieren abgeschlossen");
                     LoadFiles(folder);
                 }
                 catch (Exception ex)
@@ -571,9 +597,6 @@ namespace mySQL_Projektverwaltung.Tab_Project
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool DeleteObject(IntPtr hObject);
 
-        [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern unsafe IntPtr memcpy(void* dst, void* src, UIntPtr count);
-
         public static Bitmap GetThumbnail(string fileName, int width, int height, ThumbnailOptions options)
         {
             var hBitmap = GetHBitmap(System.IO.Path.GetFullPath(fileName), width, height, options);
@@ -604,32 +627,33 @@ namespace mySQL_Projektverwaltung.Tab_Project
         public static unsafe Bitmap CreateAlphaBitmap(Bitmap srcBitmap, PixelFormat targetPixelFormat)
         {
             var result = new Bitmap(srcBitmap.Width, srcBitmap.Height, targetPixelFormat);
-
             var bmpBounds = new System.Drawing.Rectangle(0, 0, srcBitmap.Width, srcBitmap.Height);
-            var srcData = srcBitmap.LockBits(bmpBounds, ImageLockMode.ReadOnly, srcBitmap.PixelFormat);
-            var destData = result.LockBits(bmpBounds, ImageLockMode.ReadOnly, targetPixelFormat);
-
-            var srcDataPtr = (byte*)srcData.Scan0;
-            var destDataPtr = (byte*)destData.Scan0;
+            BitmapData srcData = null;
+            BitmapData destData = null;
+            bool ok = false;
 
             try
             {
-                for (int y = 0; y <= srcData.Height - 1; y++)
-                {
-                    for (int x = 0; x <= srcData.Width - 1; x++)
-                    {
-                        //this is really important because one stride may be positive and the other negative
-                        var position = srcData.Stride * y + 4 * x;
-                        var position2 = destData.Stride * y + 4 * x;
+                srcData = srcBitmap.LockBits(bmpBounds, ImageLockMode.ReadOnly, srcBitmap.PixelFormat);
+                // Ziel wird nur beschrieben (WriteOnly): kein unnötiges Vorab-Kopieren der leeren Pixel.
+                destData = result.LockBits(bmpBounds, ImageLockMode.WriteOnly, targetPixelFormat);
 
-                        memcpy(destDataPtr + position2, srcDataPtr + position, (UIntPtr)4);
-                    }
+                var srcDataPtr = (byte*)srcData.Scan0;
+                var destDataPtr = (byte*)destData.Scan0;
+                long rowBytes = 4L * srcData.Width; // beide Formate: 4 Byte pro Pixel
+
+                for (int y = 0; y < srcData.Height; y++)
+                {
+                    // Stride kann pro Bitmap positiv oder negativ sein, daher jede Zeile einzeln adressieren.
+                    Buffer.MemoryCopy(srcDataPtr + (long)srcData.Stride * y, destDataPtr + (long)destData.Stride * y, rowBytes, rowBytes);
                 }
+                ok = true;
             }
             finally
             {
-                srcBitmap.UnlockBits(srcData);
-                result.UnlockBits(destData);
+                if (srcData != null) { srcBitmap.UnlockBits(srcData); }
+                if (destData != null) { result.UnlockBits(destData); }
+                if (!ok) { result.Dispose(); }
             }
 
             return result;

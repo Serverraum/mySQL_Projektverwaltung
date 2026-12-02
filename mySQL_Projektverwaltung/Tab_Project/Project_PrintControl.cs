@@ -77,6 +77,34 @@ namespace mySQL_Projektverwaltung
 
     public partial class Main : Form
     {
+        private static byte[] cachedLogoBytes;
+        private static bool logoLoaded;
+
+        /// <summary>Eingebettetes Logo als Bytes (einmal gelesen und gemerkt) oder null, wenn keins eingebettet ist.</summary>
+        private static byte[] GetLogoBytes()
+        {
+            if (logoLoaded) { return cachedLogoBytes; }
+            logoLoaded = true;
+            try
+            {
+                using (Stream stream = Properties.Resources.Logo_fGn)
+                {
+                    if (stream == null) { Log.Warn("Kein Logo eingebettet (Resources/LMU_Logo_RGB_FlaechigGruen.png fehlt)."); return null; }
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        stream.CopyTo(ms);
+                        cachedLogoBytes = ms.ToArray();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Logo konnte nicht geladen werden", ex);
+                cachedLogoBytes = null;
+            }
+            return cachedLogoBytes;
+        }
+
         private void Project_PrintControl1_CreateDocumentProj(object sender, ProjIdEventArgs e)
         {
             projID = e.projID;
@@ -150,6 +178,10 @@ namespace mySQL_Projektverwaltung
                 printPictures.Add((byte[])picRow[2]);
             }
 
+            // Logo einmal vor dem Layout als byte[] laden: Der Resource-Stream ist nach dem ersten Lesen leer,
+            // das Layout kann aber mehrfach durchlaufen werden. Fehlt das Logo, wird die Zelle leer gelassen.
+            byte[] logoBytes = GetLogoBytes();
+
             QuestPDF.Fluent.Document.Create(container =>
             {
                 container.Page(page =>
@@ -171,7 +203,14 @@ namespace mySQL_Projektverwaltung
                                     columns.ConstantColumn(44, Unit.Millimetre);//1750, Unit.Mil);//44, Unit.Millimetre);
                                     columns.RelativeColumn();
                                 });
-                                x.Cell()./*Border(1, Unit.Mil).*/PaddingRight(1, Unit.Millimetre).MaxHeight(20, Unit.Millimetre).Image(Properties.Resources.Logo_fGn).FitHeight();//GetLogo("LMU_Logo_RGB_FlaechigGruen.png"));//Placeholders.Image(300, 200));
+                                if (logoBytes != null)
+                                {
+                                    x.Cell().PaddingRight(1, Unit.Millimetre).MaxHeight(20, Unit.Millimetre).Image(logoBytes).FitHeight();
+                                }
+                                else
+                                {
+                                    x.Cell().Text("");
+                                }
                                 //x.Cell()./*Border(1, Unit.Mil).PaddingRight(2, Unit.Millimetre).*/MaxHeight(20, Unit.Millimetre).Image(Placeholders.Image(574, 242));
                                 x.Cell().Background(QuestPDF.Infrastructure.Color.FromHex("F5F5F5")).Border(1, Unit.Mil).PaddingLeft(5, Unit.Millimetre).AlignMiddle().Text("Ludwig-Maximilians-Universität\r\nElektroniklabor").LineHeight(2).FontColor(QuestPDF.Infrastructure.Color.FromHex("626468")).AlignLeft();//Colors.Grey.Darken2).AlignLeft();
 
@@ -222,7 +261,7 @@ namespace mySQL_Projektverwaltung
 
                                     if (index == 1)
                                     {
-                                        x.Cell().RowSpan(6).Image(QuestPDF.Infrastructure.Image.FromBinaryData(Pictures[0])).FitArea();
+                                        x.Cell().RowSpan(6).MaxHeight(90, Unit.Millimetre).Image(QuestPDF.Infrastructure.Image.FromBinaryData(Pictures[0])).FitArea();
                                     }
                                     else if (index > 1)
                                     {
@@ -240,7 +279,7 @@ namespace mySQL_Projektverwaltung
                                             {
                                                 i++;
                                                 //x.Cell().Image(QuestPDF.Infrastructure.Image.FromBinaryData(b)).FitArea();
-                                                if (i < 10) { x.Cell().Image(b).FitArea().WithCompressionQuality(ImageCompressionQuality.Medium); }
+                                                if (i < 10) { x.Cell().MaxHeight(45, Unit.Millimetre).Image(b).FitArea().WithCompressionQuality(ImageCompressionQuality.Medium); }
                                             }
 
                                         });

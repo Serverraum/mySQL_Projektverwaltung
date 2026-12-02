@@ -18,6 +18,7 @@ namespace mySQL_Projektverwaltung
         public PictureList()
         {
             InitializeComponent();
+            Disposed += (s, e) => { foreach (Bitmap b in Pictures) { b.Dispose(); } Pictures.Clear(); };
         }
         public double projID = 0;
         /*--------- --------- --------- --- Fremdcode Beginn -- --------- --------- ---------*/
@@ -34,9 +35,52 @@ namespace mySQL_Projektverwaltung
         // the picture before which we clicked.
         private int ClickedIndex = -1;
         private int pictureIndex;
+        /// <summary>Entfernt die PictureBoxes und gibt ihre Handles frei (Controls.Clear() allein disposed nicht; die Bitmaps gehören der Liste).</summary>
+        private void ClearPanel()
+        {
+            List<Control> old = new List<Control>();
+            foreach (Control c in panPictures.Controls) { old.Add(c); }
+            panPictures.Controls.Clear();
+            foreach (Control c in old) { c.Dispose(); }
+        }
+
+        /// <summary>Gibt alle geladenen Bitmaps frei und leert die Listen.</summary>
+        private void DisposePictures()
+        {
+            ClearPanel();
+            foreach (Bitmap bm in Pictures) { bm.Dispose(); }
+            Pictures.Clear();
+            PictureIds.Clear();
+        }
+
+        /// <summary>
+        /// Erzeugt eine Bitmap, die nicht mehr von Datei/Stream abhängt (new Bitmap(path) sperrt die Datei,
+        /// new Bitmap(stream) verlangt einen offenen Stream).
+        /// </summary>
+        private static Bitmap BitmapFromBytes(byte[] data)
+        {
+            using (MemoryStream ms = new MemoryStream(data))
+            using (Bitmap tmp = new Bitmap(ms))
+            {
+                return new Bitmap(tmp);
+            }
+        }
+
+        /// <summary>Liest eine Bilddatei, ohne sie zu sperren. PNG/JPEG werden unverändert gespeichert (kein Neu-Kodieren als PNG).</summary>
+        private void InsertPicFile(int index, string filename)
+        {
+            byte[] raw = File.ReadAllBytes(filename);
+            Bitmap bm = BitmapFromBytes(raw);
+            string ext = Path.GetExtension(filename).ToLowerInvariant();
+            bool keepOriginal = (ext == ".png" || ext == ".jpg" || ext == ".jpeg") && raw.Length <= MaxPictureBytes;
+            InsertPics(index, bm, keepOriginal ? raw : null);
+        }
+
+        private const int MaxPictureBytes = 16777215;
+
         private void ArrangePanel()
         {
-            panPictures.Controls.Clear();
+            ClearPanel();
             int x = PictureMargin;
             int y = PictureMargin;
             int i = 0;
@@ -124,8 +168,7 @@ namespace mySQL_Projektverwaltung
                     int i = 0;
                     foreach (string filename in ofdPicture.FileNames)
                     {
-                        Bitmap bm = new Bitmap(filename);
-                        InsertPics(ClickedIndex + i, bm);
+                        InsertPicFile(ClickedIndex + i, filename);
                         i++;
                     }
                     ArrangePanel();
@@ -213,8 +256,7 @@ namespace mySQL_Projektverwaltung
                     int i = 0;
                     foreach (string file in files)
                     {
-                        Bitmap bm = new Bitmap(file);
-                        InsertPics(ClickedIndex + i, bm);
+                        InsertPicFile(ClickedIndex + i, file);
                         i++;
                     }
                     ArrangePanel();
@@ -275,7 +317,11 @@ namespace mySQL_Projektverwaltung
                 {
                     ClickedIndex = Pictures.Count;
 
-                    Bitmap bm = new Bitmap(Clipboard.GetImage());
+                    Bitmap bm;
+                    using (Image clip = Clipboard.GetImage())
+                    {
+                        bm = new Bitmap(clip);
+                    }
                     InsertPics(ClickedIndex, bm);
                 }
                 if (e.KeyCode == Keys.Left && pictureIndex > 0) { pictureIndex--; } //Left Key pushes Pics to left
@@ -318,14 +364,16 @@ namespace mySQL_Projektverwaltung
             {
                 img.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
 
-                if (stream.Length > 16777215) { throw new ArgumentOutOfRangeException("Picture-Size "+stream.Length.ToString() + " Bytes longer than 16777215 Bytes/15MiB"); }
+                if (stream.Length > MaxPictureBytes) { throw new ArgumentOutOfRangeException("Picture-Size "+stream.Length.ToString() + " Bytes longer than 16777215 Bytes/15MiB"); }
                 return stream.ToArray();
             }
         }
 
 
-        private void InsertPics(int index, Bitmap bm)
+        /// <summary>Speichert das Bild in der DB und nimmt es in die Liste auf (die Liste übernimmt dann die Bitmap). rawData: bereits kodierte Bytes, sonst wird als PNG kodiert.</summary>
+        private void InsertPics(int index, Bitmap bm, byte[] rawData = null)
         {
+            bool added = false;
             // Zuerst in die DB: Das Bild erscheint nur dann in der Liste, wenn es auch gespeichert wurde
             // (sonst wäre es nach dem nächsten Laden des Projekts einfach weg).
             try
@@ -333,7 +381,7 @@ namespace mySQL_Projektverwaltung
                 string sql = @"INSERT INTO pictures (projID, pic) VALUES (@projID, @pic)";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                DbConnParam.DbConn.Instance.CmdAddParam("@pic", ImageToByte2(bm));
+                DbConnParam.DbConn.Instance.CmdAddParam("@pic", rawData ?? ImageToByte2(bm));
                 int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                 if (i == 1)
                 {
@@ -341,6 +389,7 @@ namespace mySQL_Projektverwaltung
                     index = Math.Max(0, Math.Min(index, Pictures.Count));
                     Pictures.Insert(index, bm);
                     PictureIds.Insert(index, newId > 0 ? newId : -1);
+                    added = true;
                 }
             }
             catch (ArgumentOutOfRangeException e)
@@ -348,6 +397,11 @@ namespace mySQL_Projektverwaltung
                 MessageBox.Show(e.Message);
             }
             catch (Exception e) { Log.ShowError(e); }
+            finally
+            {
+                // Nicht gespeichert -> nicht in der Liste -> Bitmap freigeben.
+                if (!added) { bm.Dispose(); }
+            }
         }
         /*------ Remove Pics from DB and screen ------*/
         private void DeletePics(int index)
@@ -379,8 +433,10 @@ namespace mySQL_Projektverwaltung
                 MessageBox.Show("Das Bild konnte keiner Datenbank-ID zugeordnet werden und wird nur aus der Ansicht entfernt.");
             }
 
+            Bitmap removed = Pictures[index];
             Pictures.RemoveAt(index);
             PictureIds.RemoveAt(index);
+            removed.Dispose(); // der Aufrufer ordnet das Panel direkt danach neu an
             if (pictureIndex >= Pictures.Count) { pictureIndex = Math.Max(0, Pictures.Count - 1); }
         }
         /*------ Load Pics from DB on ProjChange ------*/
@@ -389,8 +445,7 @@ namespace mySQL_Projektverwaltung
             //Reset pictureindex, so after reload the first picture is shown.
             pictureIndex = 0;
             //On Load of Project, set local ProjID-Var and load Pics
-            Pictures.Clear();
-            PictureIds.Clear();
+            DisposePictures();
             projID = ProjID;
             // ORDER BY 1: feste Reihenfolge nach der ersten Spalte (der ID), sonst ist sie von der DB nicht garantiert.
             string sql = "SELECT * FROM pictures WHERE projID=@projID ORDER BY 1";
@@ -400,9 +455,17 @@ namespace mySQL_Projektverwaltung
             pictureIdColumn = dt.Columns.Count > 0 ? dt.Columns[0].ColumnName : null;
             int index = 0;
             foreach(DataRow dr in dt.Rows) {
-                MemoryStream stream = new MemoryStream((byte[])dr[2]);
-                //Stream str = (Stream)dr[2];
-                Bitmap bm = new Bitmap(stream);
+                Bitmap bm;
+                try
+                {
+                    bm = BitmapFromBytes((byte[])dr[2]);
+                }
+                catch (Exception ex)
+                {
+                    // Ein defektes Bild darf nicht das ganze Projekt unbenutzbar machen.
+                    Log.Error("Bild in der Datenbank nicht lesbar (Zeile " + dr[0] + ")", ex);
+                    continue;
+                }
                 Pictures.Insert(index, bm);
                 long id;
                 try { id = Convert.ToInt64(dr[0]); } catch (Exception) { id = -1; }

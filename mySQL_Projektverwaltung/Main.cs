@@ -53,6 +53,17 @@ namespace mySQL_Projektverwaltung
             FormClosed += (s, e) => AppEvents.ProjectSelected -= LoadProject;
         }
 
+        /// <summary>Strg+S speichert das aktuelle Projekt, egal welches Steuerelement gerade den Fokus hat.</summary>
+        protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.S))
+            {
+                project_MainControl1.TrySave();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private System.Windows.Forms.ToolStripStatusLabel statusLabel;
         private System.Windows.Forms.Timer statusClearTimer;
 

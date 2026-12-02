@@ -45,7 +45,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             DBNull dbNullValue = DBNull.Value;
             if (dt.Rows[0][4] == dbNullValue)
             {
-                dtp_dateremoved.Value = DateTime.MinValue.AddYears(1752);
+                dtp_dateremoved.Value = DateTimePicker.MinimumDateTime;
                 dtp_dateremoved.Enabled = false;
                 cb_removed_null.Checked = true;
             }
@@ -80,7 +80,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             //dtp_dateremoved.Value = DateTime.Now;
             dtp_dateremoved.Checked = false;
             //dtp_dateremoved.MinDate = DateTime.MinValue; 
-            dtp_dateremoved.Value = DateTime.MinValue.AddYears(1752);
+            dtp_dateremoved.Value = DateTimePicker.MinimumDateTime;
             dtp_dateremoved.Enabled = false;
             cb_removed_null.Checked = true;
             tb_AG.Text = "";
@@ -91,7 +91,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             if (cb_removed_null.Checked == true)
             {
                 dtp_dateremoved.Enabled = false;
-                dtp_dateremoved.Value = DateTime.MinValue.AddYears(1752);
+                dtp_dateremoved.Value = DateTimePicker.MinimumDateTime;
             }
             else
             {
@@ -127,7 +127,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
                 DbConnParam.DbConn.Instance.CmdAddParam("@ag", tb_AG.Text);
                 string DateTimeString = dtp_datecreated.Value.ToString("s");
                 DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (dtp_dateremoved.Value == DateTime.MinValue.AddYears(1752))
+                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
                 {
                     DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DBNull.Value);
                 }
@@ -152,7 +152,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
                 DbConnParam.DbConn.Instance.CmdAddParam("@ag", tb_AG.Text);
                 string DateTimeString = dtp_datecreated.Value.ToString("s");
                 DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (dtp_dateremoved.Value == DateTime.MinValue.AddYears(1752))
+                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
                 {
                     DateTimeString = dtp_dateremoved.Value.ToString("s");
                     DBNull dbNullValue = DBNull.Value;

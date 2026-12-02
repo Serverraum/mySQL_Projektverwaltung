@@ -94,7 +94,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
                 foreach (DataRow dr in dt.Rows)
                 {
-                    cb_LS.Items.Add(dr[1].ToString());
+                    cb_LS.Items.Add(new ComboItem(dr[0].ToString(), dr[1].ToString()));
                     if (dtProj.Rows[0][2].ToString() == dr[0].ToString())
                     {
                         cb_LS.SelectedIndex = i;
@@ -110,6 +110,18 @@ namespace mySQL_Projektverwaltung.Tab_Project
             {
                 Log.ShowError(ex);
             }
+        }
+
+        /// <summary>Speichern per Tastenkürzel (Strg+S): wie ein Klick auf den Speichern-Knopf, aber nur wenn es etwas zu speichern gibt.</summary>
+        public bool TrySave()
+        {
+            if (!bt_proj_save.Enabled)
+            {
+                Status.Set("Keine Änderungen zu speichern");
+                return false;
+            }
+            bt_proj_save_Click(this, EventArgs.Empty);
+            return true;
         }
 
         public void SaveStateChanged()
@@ -140,17 +152,10 @@ namespace mySQL_Projektverwaltung.Tab_Project
             bt_proj_save.Enabled = false;
             try
             {
-                /*Get LSID from LS name*/
-                string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-                string LSID = DbConnParam.DbConn.Instance.DbScalarString("");
-
-                /*Get AGID from AG name*/
-                sql = @"SELECT AGID FROM ag WHERE AG=@AG";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@AG", cb_AG.SelectedItem.ToString());
-                string AGID = DbConnParam.DbConn.Instance.DbScalarString("");
+                /* IDs direkt aus den ComboBox-Einträgen (kein Nachschlagen über den Anzeigenamen) */
+                string LSID = ComboItem.SelectedId(cb_LS, "einen Lehrstuhl");
+                string AGID = ComboItem.SelectedId(cb_AG, "eine Arbeitsgruppe");
+                string sql;
 
                 /*------ Prepare Commit ------*/
                 sql = @"UPDATE proj set date=@date, LSID=@LSID, AGID=@AGID, name=@name, email=@email, tel=@tel, desc_short=@desc_short, desc_long=@desc_long, completed=@completed WHERE ProjID= @id";
@@ -208,8 +213,16 @@ namespace mySQL_Projektverwaltung.Tab_Project
                     //main.LoadProject(projID);
                 }
             }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("Bitte "))
+            {
+                // Eingabe unvollständig (z.B. keine Arbeitsgruppe gewählt): Hinweis statt Fehlerdialog, erneut speicherbar.
+                bt_proj_save.Enabled = true;
+                MessageBox.Show(ex.Message, "Speichern", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             catch (Exception ex)
             {
+                // Speichern ist fehlgeschlagen: Knopf wieder freigeben, damit es erneut versucht werden kann.
+                bt_proj_save.Enabled = true;
                 Log.ShowError(ex);
             }
 
@@ -230,10 +243,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             }
             /*Get LSID from Database*/
             /*'LS Parodi' --> LSID=3 */
-            string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
-            DbConnParam.DbConn.Instance.DbAddCmd(sql);
-            DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-            string LSID = DbConnParam.DbConn.Instance.DbScalarString() ?? throw new InvalidOperationException("Der Lehrstuhl '" + cb_LS.SelectedItem + "' wurde in der Datenbank nicht gefunden."); //get LSID from name, da cb_LS keine Tags unterstützt
+            string LSID = ComboItem.SelectedId(cb_LS, "einen Lehrstuhl");
 
 
             string dateString = mtb_date.Text.ToString();
@@ -296,7 +306,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 int i = 0;
                 foreach (DataRow dr in dt.Rows)
                 {
-                    cb_AG.Items.Add(dr[2].ToString());
+                    cb_AG.Items.Add(new ComboItem(dr[0].ToString(), dr[2].ToString()));
                     if (dtProj != null && dtProj.Rows.Count > 0 && dtProj.Rows[0][3].ToString() == dr[0].ToString())
                     {
                         cb_AG.SelectedIndex = i;
@@ -330,19 +340,11 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
         private string dateToIso8601(string Datestring)
         {
-            DateTime date;
-            string formattedDate;
-            if (DateTime.TryParse(Datestring, out date))//Convert Date to ISO8601: 12.03.2024 --> 2024-03-12T00:00:00
+            if (!DateUtil.TryToIso8601(Datestring, out string formattedDate))
             {
-                // Konvertiere das Datum in das "s"-Format /sortierbare Form/
-                formattedDate = date.ToString("s");
-            } //Fill Datum
-            else
-            {
-                formattedDate = "1000-00-00T00:00:00";
                 throw new InvalidDateException("Ungültiges Datumsformat: dd.mm.yyyy");
             }
-            return formattedDate;//Unfinished, not yet in use
+            return formattedDate;
         }
         private string iso8601ToDate(string dateIso8601)
         {

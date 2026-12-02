@@ -367,39 +367,70 @@ namespace mySQL_Projektverwaltung
                 if (p == null) { throw new InvalidOperationException("DbAddCmd muss vor dem Ausführen aufgerufen werden."); }
 
                 DbTransactionScope tx = activeTransaction.Value;
-                DbConnection conn = tx != null ? tx.Connection : CreateConnection();
-                try
+                for (int attempt = 0; ; attempt++)
                 {
-                    if (tx == null) { conn.Open(); }
-                    using (DbCommand cmd = conn.CreateCommand())
+                    DbConnection conn = tx != null ? tx.Connection : CreateConnection();
+                    bool executing = false; // true, sobald der Befehl an den Server gegangen sein könnte
+                    try
                     {
-                        cmd.CommandText = p.Sql;
-                        if (tx != null) { cmd.Transaction = tx.Transaction; }
-                        foreach (KeyValuePair<string, object> kv in p.Params)
+                        if (tx == null) { conn.Open(); }
+                        using (DbCommand cmd = conn.CreateCommand())
                         {
-                            DbParameter dp = cmd.CreateParameter();
-                            dp.ParameterName = kv.Key;
-                            dp.Value = kv.Value ?? DBNull.Value;
-                            cmd.Parameters.Add(dp);
-                        }
+                            cmd.CommandText = p.Sql;
+                            if (tx != null) { cmd.Transaction = tx.Transaction; }
+                            foreach (KeyValuePair<string, object> kv in p.Params)
+                            {
+                                DbParameter dp = cmd.CreateParameter();
+                                dp.ParameterName = kv.Key;
+                                dp.Value = kv.Value ?? DBNull.Value;
+                                cmd.Parameters.Add(dp);
+                            }
 
-                        T result = action(cmd);
+                            executing = true;
+                            T result = action(cmd);
 
-                        if (captureInsertId)
-                        {
-                            // Muss auf derselben Verbindung gelesen werden, die eingefügt hat.
-                            long id = 0;
-                            if (cmd is MySqlCommand mysqlCmd) { id = mysqlCmd.LastInsertedId; }
-                            else if (conn is SQLiteConnection sqliteConn) { id = sqliteConn.LastInsertRowId; }
-                            if (id > 0) { lastInsertId.Value = id; }
+                            if (captureInsertId)
+                            {
+                                // Muss auf derselben Verbindung gelesen werden, die eingefügt hat.
+                                long id = 0;
+                                if (cmd is MySqlCommand mysqlCmd) { id = mysqlCmd.LastInsertedId; }
+                                else if (conn is SQLiteConnection sqliteConn) { id = sqliteConn.LastInsertRowId; }
+                                if (id > 0) { lastInsertId.Value = id; }
+                            }
+                            return result;
                         }
-                        return result;
+                    }
+                    // Der Server schließt ungenutzte Verbindungen (z.B. nach wait_timeout, oft ~24 h). Eine tote Verbindung
+                    // aus dem Pool wird verworfen und der Vorgang einmal mit einer frischen Verbindung wiederholt.
+                    // Schreibende Befehle nur, wenn sie noch nicht losgeschickt wurden (sonst droht doppeltes Einfügen).
+                    // In einer Transaktion nie: sie ist mit der Verbindung verloren.
+                    catch (Exception ex) when (tx == null && attempt == 0 && IsConnectionLost(ex) && (!captureInsertId || !executing))
+                    {
+                        Log.Warn("Datenbankverbindung verloren, neuer Versuch: " + ex.Message);
+                        if (conn is MySqlConnection lost) { MySqlConnection.ClearPool(lost); }
+                    }
+                    finally
+                    {
+                        if (tx == null) { conn.Dispose(); }
                     }
                 }
-                finally
+            }
+
+            /// <summary>Erkennt Fehler, die auf eine vom Server geschlossene/unterbrochene Verbindung hindeuten.</summary>
+            private static bool IsConnectionLost(Exception ex)
+            {
+                for (Exception e = ex; e != null; e = e.InnerException)
                 {
-                    if (tx == null) { conn.Dispose(); }
+                    if (e is IOException || e is System.Net.Sockets.SocketException || e is ObjectDisposedException) { return true; }
+                    if (e is MySqlException me)
+                    {
+                        // 2002/2003 kein Kontakt zum Server, 2006 "server has gone away", 2013 Verbindung während der Abfrage verloren,
+                        // 1053 Server fährt herunter, 1927 Verbindung beendet (killed)
+                        int code = (int)me.ErrorCode;
+                        if (code == 2002 || code == 2003 || code == 2006 || code == 2013 || code == 1053 || code == 1927) { return true; }
+                    }
                 }
+                return false;
             }
 
             /*-----------------------------------Prepare-----------------------------------*/

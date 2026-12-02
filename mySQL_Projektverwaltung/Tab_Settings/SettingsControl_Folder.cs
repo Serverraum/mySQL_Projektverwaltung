@@ -59,6 +59,12 @@ namespace mySQL_Projektverwaltung
 
         public string FolderRegex(string regextext, long projID, bool debug = false)
         {
+            return BuildFolderName(regextext, projID, debug);
+        }
+
+        /// <summary>Ordnername aus dem Muster, z.B. "Projekt_[n4]" + 12 -> "Projekt_0012" (ohne UI testbar).</summary>
+        public static string BuildFolderName(string regextext, long projID, bool debug = false)
+        {
             string regexPattern = @"([[](?<group>[A-Za-z0-9]*)[\]])"; // [], [n], [M], [n5], ... werden gezählt.  Elemente innerhalb der Klammer werden als ${group}-Variable gespeichert.
             Regex regex = new Regex(regexPattern);
 #if NET7_0_OR_GREATER
@@ -153,7 +159,7 @@ namespace mySQL_Projektverwaltung
             return string.Join(Path.DirectorySeparatorChar.ToString(), clean);
         }
 
-        public string ReplaceFirst(string text, string search, string replace)
+        public static string ReplaceFirst(string text, string search, string replace)
         {
             int pos = text.IndexOf(search);
             if (pos < 0)

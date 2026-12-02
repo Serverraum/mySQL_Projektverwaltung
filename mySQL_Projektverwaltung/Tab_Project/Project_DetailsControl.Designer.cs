@@ -111,7 +111,6 @@
             Name = "Project_DetailsControl";
             Padding = new System.Windows.Forms.Padding(5);
             Size = new System.Drawing.Size(426, 465);
-            KeyPress += KeySave;
             flowLayoutPanel1.ResumeLayout(false);
             flowLayoutPanel1.PerformLayout();
             flowLayoutPanel2.ResumeLayout(false);

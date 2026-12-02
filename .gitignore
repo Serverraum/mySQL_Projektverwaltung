@@ -369,3 +369,6 @@ FodyWeavers.xsd
 # Lokale DB-Konfiguration (kann Zugangsdaten enthalten). Vorlage: configdatabase.example.json
 # Die App speichert die Config unter %APPDATA%\mySQL_Projektverwaltung\.
 /mySQL_Projektverwaltung/configdatabase.json
+
+# Windows-Thumbnailcache
+Thumbs.db

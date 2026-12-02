@@ -9,7 +9,6 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Google.Protobuf;
 using mySQL_Projektverwaltung;
 using System.Windows.Media;
 using static mySQL_Projektverwaltung.Main;

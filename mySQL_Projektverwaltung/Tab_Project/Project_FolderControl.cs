@@ -1,7 +1,4 @@
-﻿using Google.Protobuf.Collections;
-using Google.Protobuf.WellKnownTypes;
-using Org.BouncyCastle.Ocsp;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -13,7 +10,6 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using MySqlX.XDevAPI.Common;
 using System.Drawing.Imaging;
 using System.Diagnostics;
 using System.Windows.Shapes;
@@ -138,14 +134,14 @@ namespace mySQL_Projektverwaltung.Tab_Project
                             };
                             if (ret == RETURN.Change)
                             {
-                                var dlg = new FolderPicker();
-                                if (Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { dlg.InputPath = Settings.Instance.ProjFolder.MainFolder; } else { dlg.InputPath = @"C:\"; };
-                                //dlg.InputPath = Settings.Instance.projFolder.MainFolder;//@"c:\windows\system32";
-                                dlg.Title = "Select Project Folder";
-                                if (dlg.ShowDialog() == true)
+                                using (var dlg = new FolderBrowserDialog())
                                 {
-                                    //MessageBox.Show(dlg.ResultPath);
-                                    folderprev = dlg.ResultPath;
+                                dlg.InitialDirectory = Directory.Exists(Settings.Instance.ProjFolder.MainFolder) ? Settings.Instance.ProjFolder.MainFolder : @"C:\";
+                                dlg.Description = "Select Project Folder";
+                                dlg.UseDescriptionForTitle = true;
+                                if (dlg.ShowDialog() == DialogResult.OK)
+                                {
+                                    folderprev = dlg.SelectedPath;
                                     sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
                                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                                     DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
@@ -159,6 +155,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                                         LoadFiles(folderprev);
                                     }
                                     ProblemSolved = true;
+                                }
                                 }
 
                             }

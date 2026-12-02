@@ -1,5 +1,4 @@
-﻿using Google.Protobuf;
-using mySQL_Projektverwaltung;
+﻿using mySQL_Projektverwaltung;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

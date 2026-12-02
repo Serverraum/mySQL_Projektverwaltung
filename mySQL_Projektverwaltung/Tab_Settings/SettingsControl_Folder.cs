@@ -14,8 +14,6 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using static mySQL_Projektverwaltung.SettingsControl_Folder;
-using MySqlX.XDevAPI.Common;
-using Google.Protobuf.WellKnownTypes;
 
 namespace mySQL_Projektverwaltung
 {
@@ -29,14 +27,16 @@ namespace mySQL_Projektverwaltung
 
         private void bt_folder_Click(object sender, EventArgs e) //Set Main Folder Path
         {
-            var dlg = new FolderPicker();
-            if (Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { dlg.InputPath = Settings.Instance.ProjFolder.MainFolder; } else { dlg.InputPath = @"C:\"; };
-            //dlg.InputPath = Settings.Instance.projFolder.MainFolder;//@"c:\windows\system32";
-            dlg.Title = "Select Main Project Folder";
-            if (dlg.ShowDialog() == true)
+            using (var dlg = new FolderBrowserDialog())
             {
-                Settings.Instance.ProjFolder.MainFolder = dlg.ResultPath;
-                tb_folder.Text = Settings.Instance.ProjFolder.MainFolder;
+                dlg.InitialDirectory = Directory.Exists(Settings.Instance.ProjFolder.MainFolder) ? Settings.Instance.ProjFolder.MainFolder : @"C:\";
+                dlg.Description = "Select Main Project Folder";
+                dlg.UseDescriptionForTitle = true;
+                if (dlg.ShowDialog() == DialogResult.OK)
+                {
+                    Settings.Instance.ProjFolder.MainFolder = dlg.SelectedPath;
+                    tb_folder.Text = Settings.Instance.ProjFolder.MainFolder;
+                }
             }
         }
 

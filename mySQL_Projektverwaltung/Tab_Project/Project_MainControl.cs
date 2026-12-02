@@ -178,20 +178,28 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 DbConnParam.DbConn.Instance.CmdAddParam("@desc_long", desc_long);
                 DbConnParam.DbConn.Instance.CmdAddParam("@desc_short", tb_shortdesc.Text.ToString());
                 DbConnParam.DbConn.Instance.CmdAddParam("@completed", completed);
-                int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+
+                // Beide UPDATEs gehören zusammen: Schlägt der zweite fehl, wird auch der erste zurückgenommen.
+                int i;
+                using (var tx = DbConnParam.DbConn.Instance.BeginTransaction())
+                {
+                    i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+
+                    if (i == 1)
+                    {
+                        sql = "UPDATE projTime SET LSID = @LSID, AGID = @AGID WHERE projID=@ProjID";
+                        DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                        DbConnParam.DbConn.Instance.CmdAddParam("@LSID", LSID);
+                        DbConnParam.DbConn.Instance.CmdAddParam("@AGID", AGID);
+                        DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                        DbConnParam.DbConn.Instance.DbExecuteNonQuery(); // darf 0..n Zeilen treffen (Projekt ohne Zeiteinträge)
+                        tx.Commit();
+                    }
+                }
 
                 if (i == 1)
                 {
-                    sql = "UPDATE projTime SET LSID = @LSID, AGID = @AGID WHERE projID=@ProjID";
-                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                    DbConnParam.DbConn.Instance.CmdAddParam("@LSID", LSID);
-                    DbConnParam.DbConn.Instance.CmdAddParam("@AGID", AGID);
-                    DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                    i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-                    if (i == 1)
-                    {
-                        MessageBox.Show("Successfully Updated!");                        
-                    }
+                    MessageBox.Show("Successfully Updated!");
                     //update windows
                     /*------ Reload projAuswahl-Windows ------*/
                     foreach (var item in Application.OpenForms)

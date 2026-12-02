@@ -1,11 +1,14 @@
 ﻿//using MySql.Data.MySqlClient;
 using MySqlConnector;
 using System;
+using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Data.SQLite;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using mySQL_Projektverwaltung;
@@ -61,18 +64,81 @@ namespace mySQL_Projektverwaltung
             {
             }
 
-            internal DbConnParam dbConnParam = new DbConnParam();
-            internal MySqlConnection connMySQL = new MySqlConnection();
-            internal SQLiteConnection connSQLite = new SQLiteConnection();
-            public SQLiteCommand cmdSQLite = new SQLiteCommand();
-            internal MySqlCommand cmdMySQL = new MySqlCommand();
-            internal SQLiteDataAdapter SQLiteAdapter = new SQLiteDataAdapter();
-            internal MySqlDataAdapter MySqlAdapter = new MySqlDataAdapter();
             /*###########################--------------------##############################*/
             /*########################### Start of Functions ##############################*/
             /*###########################--------------------##############################*/
-            //For use by all other functions
 
+            /*-----------------------------------------------------------------------------*/
+            /* Aufbau (seit dem Umbau auf kurzlebige Verbindungen):                        */
+            /*  - Es gibt keine dauerhaft geöffnete Verbindung und kein gemeinsames        */
+            /*    Command-Objekt mehr. DbAddCmd/CmdAddParam merken sich nur SQL und        */
+            /*    Parameter (pro Thread); beim Ausführen wird eine eigene Verbindung       */
+            /*    geöffnet (Connection-Pool) und danach wieder zurückgegeben.              */
+            /*  - Dadurch stören sich verschachtelte oder gleichzeitige Abfragen nicht,    */
+            /*    und eine "MySQL server has gone away"-Verbindung bleibt nicht hängen.    */
+            /*  - Mehrere Statements, die zusammengehören: BeginTransaction().             */
+            /*-----------------------------------------------------------------------------*/
+
+            /// <summary>SQL und Parameter des zuletzt mit DbAddCmd vorbereiteten Befehls.</summary>
+            private sealed class PendingCommand
+            {
+                public string Sql;
+                public List<KeyValuePair<string, object>> Params = new List<KeyValuePair<string, object>>();
+            }
+
+            // Zustand pro Thread, damit sich z.B. ein Hintergrund-Thread (PDF-Erzeugung) und die Oberfläche nicht in die Quere kommen.
+            private readonly ThreadLocal<PendingCommand> pending = new ThreadLocal<PendingCommand>();
+            private readonly ThreadLocal<long> lastInsertId = new ThreadLocal<long>();
+            private readonly ThreadLocal<DbTransactionScope> activeTransaction = new ThreadLocal<DbTransactionScope>();
+
+            /// <summary>
+            /// Eine laufende Transaktion. Ohne Commit() wird beim Dispose automatisch zurückgerollt.
+            /// Nutzung: using (var tx = DbConn.Instance.BeginTransaction()) { ...DbAddCmd/DbExecuteNonQuery...; tx.Commit(); }
+            /// </summary>
+            public sealed class DbTransactionScope : IDisposable
+            {
+                private readonly DbConn owner;
+                internal readonly DbConnection Connection;
+                internal readonly DbTransaction Transaction;
+                private bool finished;
+
+                internal DbTransactionScope(DbConn owner, DbConnection connection, DbTransaction transaction)
+                {
+                    this.owner = owner;
+                    this.Connection = connection;
+                    this.Transaction = transaction;
+                }
+
+                public void Commit()
+                {
+                    Transaction.Commit();
+                    finished = true;
+                }
+
+                public void Rollback()
+                {
+                    Transaction.Rollback();
+                    finished = true;
+                }
+
+                public void Dispose()
+                {
+                    try
+                    {
+                        if (!finished) { Transaction.Rollback(); }
+                    }
+                    catch (Exception)
+                    {
+                        // Verbindung evtl. schon weg; zurückgerollt wird dann vom Server.
+                    }
+                    finally
+                    {
+                        Transaction.Dispose();
+                        Connection.Dispose();
+                        owner.activeTransaction.Value = null;
+                    }
+                }
+            }
 
             /*******************************************************************************/
             /*                           JSON SAVE/LOAD-Functions                          */
@@ -137,30 +203,38 @@ namespace mySQL_Projektverwaltung
                 File.WriteAllText(Settings.Instance.DbConnParam.configFilePath, defaultConfigJson);
             }
 
+            /// <summary>
+            /// Es gibt keine dauerhaft offene Verbindung mehr. Hier werden nur die gepoolten Verbindungen freigegeben
+            /// (z.B. beim Beenden oder wenn sich die Zugangsdaten ändern).
+            /// </summary>
             public void connClose()
             {
                 switch (Settings.Instance.DbConnParam.DbType)
                 {
                     case 1:
-                        connSQLite.Close(); //open Connection
+                        SQLiteConnection.ClearAllPools();
                         break;
                     case 2:
-                        connMySQL.Close();
+                        MySqlConnection.ClearAllPools();
                         break;
-                    default: MessageBox.Show("DB not configured", "Warning"); break;
+                    default: break;
                 }
             }
+
+            /// <summary>
+            /// Prüft, ob mit den aktuellen Einstellungen eine Verbindung möglich ist (öffnet und schließt sie gleich wieder).
+            /// Wirft bei Fehlern wie bisher die Exception des Treibers.
+            /// </summary>
             public void connOpen()
             {
                 switch (Settings.Instance.DbConnParam.DbType)
                 {
                     case 1:
-                        connSQLite = new SQLiteConnection(Settings.Instance.DbConnParam.SQLiteAddr);
-                        connSQLite.Open(); //open Connection
-                        break;
                     case 2:
-                        connMySQL = new MySqlConnection("server=" + Settings.Instance.DbConnParam.mySQL_Addr + ";uid=" + Settings.Instance.DbConnParam.mySQL_UID + ";pwd=" + Settings.Instance.DbConnParam.mySQL_PWD + ";database=" + Settings.Instance.DbConnParam.mySQL_Dat);
-                        connMySQL.Open();
+                        using (DbConnection test = CreateConnection())
+                        {
+                            test.Open();
+                        }
                         break;
                     default: MessageBox.Show("DB not configured", "Warning"); break;
                 }
@@ -218,12 +292,75 @@ namespace mySQL_Projektverwaltung
             /*      - DbGetDataSet()                                                       */
             /*      - DbGetDataTable()                                                     */
             /*      - DbScalar() for single Items                                          */
-            /*      - DbExecuteReader() (TODO) - InLine-Data-Manipulation                  */
             /* 3.2 Set Data:                                                               */
             /*      - DbExecuteNonQuery()                                                  */
+            /*      - DbLastInsertId() directly afterwards for the new auto-ID             */
             /*-----------------------------------------------------------------------------*/
 
+            /// <summary>Neue Verbindung passend zum eingestellten DB-Typ (noch nicht geöffnet).</summary>
+            private DbConnection CreateConnection()
+            {
+                DbConnParam p = Settings.Instance.DbConnParam;
+                switch (p.DbType)
+                {
+                    case 1:
+                        return new SQLiteConnection(p.SQLiteAddr);
+                    case 2:
+                        MySqlConnectionStringBuilder sb = new MySqlConnectionStringBuilder();
+                        sb.Server = p.mySQL_Addr ?? "";
+                        sb.UserID = p.mySQL_UID ?? "";
+                        sb.Password = p.mySQL_PWD ?? "";
+                        sb.Database = p.mySQL_Dat ?? "";
+                        return new MySqlConnection(sb.ConnectionString);
+                    default:
+                        throw new Exception("No Database");
+                }
+            }
 
+            /// <summary>
+            /// Führt den zuletzt vorbereiteten Befehl aus. Innerhalb einer Transaktion auf deren Verbindung,
+            /// sonst auf einer eigenen kurzlebigen Verbindung.
+            /// </summary>
+            private T Execute<T>(Func<DbCommand, T> action, bool captureInsertId)
+            {
+                PendingCommand p = pending.Value;
+                if (p == null) { throw new InvalidOperationException("DbAddCmd muss vor dem Ausführen aufgerufen werden."); }
+
+                DbTransactionScope tx = activeTransaction.Value;
+                DbConnection conn = tx != null ? tx.Connection : CreateConnection();
+                try
+                {
+                    if (tx == null) { conn.Open(); }
+                    using (DbCommand cmd = conn.CreateCommand())
+                    {
+                        cmd.CommandText = p.Sql;
+                        if (tx != null) { cmd.Transaction = tx.Transaction; }
+                        foreach (KeyValuePair<string, object> kv in p.Params)
+                        {
+                            DbParameter dp = cmd.CreateParameter();
+                            dp.ParameterName = kv.Key;
+                            dp.Value = kv.Value ?? DBNull.Value;
+                            cmd.Parameters.Add(dp);
+                        }
+
+                        T result = action(cmd);
+
+                        if (captureInsertId)
+                        {
+                            // Muss auf derselben Verbindung gelesen werden, die eingefügt hat.
+                            long id = 0;
+                            if (cmd is MySqlCommand mysqlCmd) { id = mysqlCmd.LastInsertedId; }
+                            else if (conn is SQLiteConnection sqliteConn) { id = sqliteConn.LastInsertRowId; }
+                            if (id > 0) { lastInsertId.Value = id; }
+                        }
+                        return result;
+                    }
+                }
+                finally
+                {
+                    if (tx == null) { conn.Dispose(); }
+                }
+            }
 
             /*-----------------------------------Prepare-----------------------------------*/
 
@@ -232,182 +369,107 @@ namespace mySQL_Projektverwaltung
                 switch (Settings.Instance.DbConnParam.DbType)
                 {
                     case 1:
-                        cmdSQLite = connSQLite.CreateCommand(); //create Command
-                        cmdSQLite.CommandText = cmd; //Applying commandtext to Command
-                        SQLiteAdapter = new SQLiteDataAdapter(cmd, connSQLite); //Also prepare DataAdapter, if needed for getting Dataset.
-                        break;
                     case 2:
-                        cmdMySQL = connMySQL.CreateCommand();
-                        cmdMySQL.CommandText = cmd;
-                        MySqlAdapter = new MySqlDataAdapter(cmd, connMySQL);
+                        PendingCommand p = new PendingCommand();
+                        p.Sql = cmd; //Applying commandtext to Command
+                        pending.Value = p;
                         break;
                     default: throw new Exception("No Database, DbAddCmd");
-                        //break;
                 }
-
-
-
             }
 
             /*----------------------------------AddParams----------------------------------*/
 
             public void CmdAddParam(string Param, object Value)
             {
-                switch (Settings.Instance.DbConnParam.DbType)
+                PendingCommand p = pending.Value;
+                if (p == null) { throw new InvalidOperationException("DbAddCmd muss vor CmdAddParam aufgerufen werden."); }
+
+                // Gleicher Parametername zweimal: der spätere Wert ersetzt den früheren.
+                for (int i = 0; i < p.Params.Count; i++)
                 {
-                    case 1:
-                        SQLiteAdapter.SelectCommand.Parameters.AddWithValue(Param, Value);
-                        cmdSQLite.Parameters.AddWithValue(Param, Value);
-                        break;
-                    case 2:
-                        MySqlAdapter.SelectCommand.Parameters.AddWithValue(Param, Value);
-                        cmdMySQL.Parameters.AddWithValue(Param, Value);
-                        break;
-                    default: throw new Exception("No Database, CmdAddParam");
-                        //break;
+                    if (string.Equals(p.Params[i].Key, Param, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.Params[i] = new KeyValuePair<string, object>(Param, Value);
+                        return;
+                    }
                 }
+                p.Params.Add(new KeyValuePair<string, object>(Param, Value));
             }
 
             /*-----------------------------------GetData-----------------------------------*/
+            private static DataTable ReadTable(DbCommand cmd)
+            {
+                DataTable dt = new DataTable();
+                // Wie bisher per DataAdapter füllen (gleiche Spaltentypen/-reihenfolge wie vorher, keine zusätzlichen Schlüssel).
+                DbDataAdapter adapter;
+                if (cmd is MySqlCommand mysqlCmd) { adapter = new MySqlDataAdapter(mysqlCmd); }
+                else if (cmd is SQLiteCommand sqliteCmd) { adapter = new SQLiteDataAdapter(sqliteCmd); }
+                else { throw new Exception("No DataBase"); }
+                using (adapter)
+                {
+                    adapter.Fill(dt);
+                }
+                return dt;
+            }
+
             public DataSet DbGetDataSet()
             {
+                DataTable dt = Execute<DataTable>(ReadTable, false);
                 DataSet ds = new DataSet();
-                switch (Settings.Instance.DbConnParam.DbType)
-                {
-                    case 1:
-                        SQLiteAdapter.Fill(ds);
-                        return ds;
-                    case 2:
-                        if (connMySQL.State != ConnectionState.Closed)
-                        {
-                            MySqlAdapter.Fill(ds);
-                            return ds;
-                        }
-                        else { return null; }
-                    default:
-                        throw new Exception("No DataBase");
-
-                }
+                ds.Tables.Add(dt);
+                return ds;
             }
 
             public DataTable DbGetDataTable()//Datatable 0
             {
-                DataSet ds = DbGetDataSet();
-                DataTable dt = ds.Tables[0];
-                return dt;
+                return Execute<DataTable>(ReadTable, false);
             }
 
             public Object DbScalar()//Single Cell
             {
-                switch (Settings.Instance.DbConnParam.DbType)
-                {
-                    case 1:
-                        return cmdSQLite.ExecuteScalar();
-                    case 2:
-                        if (connMySQL.State != ConnectionState.Closed)
-                        {
-                            return cmdMySQL.ExecuteScalar();
-                        }
-                        else { return null; }
-                    default:
-                        throw new Exception("No DataBase, ExecuteScalar");
-                }
+                return Execute<object>(cmd => cmd.ExecuteScalar(), false);
             }
 
             /// <summary>
-            /// ID der zuletzt eingefügten Zeile auf der aktuellen Verbindung (SQLite und MySQL).
-            /// Gibt 0 zurück, wenn keine Verbindung offen ist oder noch nichts eingefügt wurde.
+            /// ID der zuletzt mit DbExecuteNonQuery eingefügten Zeile (auf diesem Thread).
+            /// Gibt 0 zurück, wenn noch nichts eingefügt wurde.
             /// </summary>
             public long DbLastInsertId()
             {
-                switch (Settings.Instance.DbConnParam.DbType)
-                {
-                    case 1:
-                        return connSQLite.LastInsertRowId;
-                    case 2:
-                        if (connMySQL.State == ConnectionState.Closed) { return 0; }
-                        DbAddCmd("SELECT LAST_INSERT_ID()");
-                        object result = DbScalar();
-                        return (result == null || result == DBNull.Value) ? 0 : Convert.ToInt64(result);
-                    default:
-                        throw new Exception("No DataBase, DbLastInsertId");
-                }
+                return lastInsertId.Value;
             }
 
             public int DbExecuteNonQuery()
             {
-                switch (Settings.Instance.DbConnParam.DbType)
-                {
-                    case 1:
-                        return cmdSQLite.ExecuteNonQuery();
-                    case 2:
-                        if (connMySQL.State != ConnectionState.Closed)
-                        {
-                            return cmdMySQL.ExecuteNonQuery();
-                        }
-                        else { return 0; }
-                    default:
-                        throw new Exception("No DataBase, ExecuteScalar");
-                }
+                return Execute<int>(cmd => cmd.ExecuteNonQuery(), true);
             }
 
-
-            /*
-            conn = new SQLiteConnection(connectString);
-            conn.Open();
-                cmd = new SQLiteCommand();
-            String sql = "SET IDENTITY_INSERT projTime OFF;";
-            adapter = new SQLiteDataAdapter(sql, conn);
-            sql = "SELECT * FROM projTime WHERE projID=" + projID;
-                adapter = new SQLiteDataAdapter(sql, conn);
-            ds.Reset();
-                adapter.Fill(ds);
-                dt = ds.Tables[0];
-            */
-            public void getData()
+            /// <summary>
+            /// Startet eine Transaktion für alle folgenden DbExecute-/DbGet-Aufrufe auf diesem Thread,
+            /// bis der Scope per Dispose beendet wird. Ohne Commit() wird zurückgerollt.
+            /// </summary>
+            public DbTransactionScope BeginTransaction()
             {
-                using (SQLiteDataReader reader = cmdSQLite.ExecuteReader())
+                if (activeTransaction.Value != null)
                 {
-                    while (reader.Read())
-                    {
-                        /*  RETURN DATA How?
-                        cb_AG.Items.Add(reader.GetValue(2).ToString());
-                        if (dtProj.Rows[0][3].ToString() == reader.GetValue(0).ToString())
-                        {
-                            cb_AG.SelectedIndex = i;
-
-                        }
-                        i++;  */
-                    }
+                    throw new InvalidOperationException("Es läuft bereits eine Transaktion.");
                 }
-
-
+                DbConnection conn = CreateConnection();
+                try
+                {
+                    conn.Open();
+                    DbTransaction transaction = conn.BeginTransaction();
+                    DbTransactionScope scope = new DbTransactionScope(this, conn, transaction);
+                    activeTransaction.Value = scope;
+                    return scope;
+                }
+                catch (Exception)
+                {
+                    conn.Dispose();
+                    throw;
+                }
             }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         }
     }
 }

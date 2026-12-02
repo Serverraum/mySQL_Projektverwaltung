@@ -140,6 +140,16 @@ namespace mySQL_Projektverwaltung
                 datestr = "";
             }
 
+            // Bilder des Projekts vorab laden (in der Reihenfolge der DB-ID).
+            List<byte[]> printPictures = new List<byte[]>();
+            sql = "SELECT * FROM pictures WHERE projID=@projID ORDER BY 1";
+            DbConnParam.DbConn.Instance.DbAddCmd(sql);
+            DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+            foreach (DataRow picRow in DbConnParam.DbConn.Instance.DbGetDataTable().Rows)
+            {
+                printPictures.Add((byte[])picRow[2]);
+            }
+
             QuestPDF.Fluent.Document.Create(container =>
             {
                 container.Page(page =>
@@ -205,18 +215,10 @@ namespace mySQL_Projektverwaltung
                                     /// Falls die Bilder größer als der vorhandene Platz sind, stürzt das Programm ab.
                                     ///
                                     ///
-                                    string sql = "SELECT * FROM pictures WHERE projID=@projID ";
-                                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                                    DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                                    DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
-                                    int index = 0;
-                                    List<byte[]> Pictures = new List<byte[]>();
-                                    foreach (DataRow dr in dt.Rows)
-                                    {
-                                        //Stream str = (Stream)dr[2];
-                                        Pictures.Insert(index, (byte[])dr[2]);
-                                        index++;
-                                    }
+                                    // Die Bilder wurden vor dem Layout aus der DB geladen (printPictures, siehe oben):
+                                    // Das Layout kann mehrfach ausgewertet werden, DB-Zugriffe gehören nicht hierher.
+                                    List<byte[]> Pictures = printPictures;
+                                    int index = Pictures.Count;
 
                                     if (index == 1)
                                     {

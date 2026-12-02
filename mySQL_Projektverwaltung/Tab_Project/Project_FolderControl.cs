@@ -232,6 +232,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 i++;
             }
             ApplySort();
+            listView_projfolder_Resize(null, EventArgs.Empty);
             //ListViewHelper.AddItemToListView(yourListView, "C:\\example\\example.txt");
             //ListViewHelper.AddItemToListView(yourListView, "C:\\example\\exampleFolder");
 
@@ -286,6 +287,8 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
             listView_projfolder.KeyDown += listView_projfolder_KeyDown;
             listView_projfolder.ColumnClick += listView_projfolder_ColumnClick;
+            listView_projfolder.ItemDrag += listView_projfolder_ItemDrag;
+            listView_projfolder.Resize += listView_projfolder_Resize;
             listView_projfolder.BeforeLabelEdit += listView_projfolder_BeforeLabelEdit;
             listView_projfolder.AfterLabelEdit += listView_projfolder_AfterLabelEdit;
         }
@@ -403,8 +406,58 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 string arrow = i == sorter.Column ? (sorter.Ascending ? " ▲" : " ▼") : "";
                 listView_projfolder.Columns[i].Text = ColumnTitles[i] + arrow;
             }
-            listView_projfolder.ListViewItemSorter = sorter; // sortiert sofort
-            listView_projfolder.Sort();
+            // Bewusst von Hand sortiert statt über ListViewItemSorter: unabhängig davon, ob das Steuerelement
+            // schon ein Fenster-Handle hat (z.B. auf einem noch nie angezeigten Tab).
+            var items = new List<ListViewItem>();
+            var selected = new HashSet<ListViewItem>();
+            foreach (ListViewItem it in listView_projfolder.Items)
+            {
+                items.Add(it);
+                if (it.Selected) { selected.Add(it); }
+            }
+            items.Sort((p, q) => sorter.Compare(p, q));
+            listView_projfolder.BeginUpdate();
+            try
+            {
+                listView_projfolder.Items.Clear();
+                listView_projfolder.Items.AddRange(items.ToArray());
+                foreach (ListViewItem it in selected) { it.Selected = true; }
+            }
+            finally
+            {
+                listView_projfolder.EndUpdate();
+            }
+        }
+
+        /// <summary>Spalte "Name" füllt die verbleibende Breite aus.</summary>
+        private void listView_projfolder_Resize(object sender, EventArgs e)
+        {
+            ListView lv = listView_projfolder;
+            if (lv.View != View.Details || lv.Columns.Count != ColumnTitles.Length) { return; }
+            int rest = lv.ClientSize.Width - lv.Columns[1].Width - lv.Columns[2].Width - SystemInformation.VerticalScrollBarWidth;
+            lv.Columns[0].Width = Math.Max(120, rest);
+        }
+
+        private bool internalDrag; // Ziehen aus der Liste heraus, darf nicht wieder hineinkopiert werden
+
+        /// <summary>Markierte Dateien/Ordner per Drag&Drop in andere Programme ziehen (E-Mail, Explorer, ...).</summary>
+        private void listView_projfolder_ItemDrag(object sender, ItemDragEventArgs e)
+        {
+            List<string> paths = SelectedPaths();
+            if (paths.Count == 0) { return; }
+            internalDrag = true;
+            try
+            {
+                listView_projfolder.DoDragDrop(new DataObject(DataFormats.FileDrop, paths.ToArray()), DragDropEffects.Copy);
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
+            finally
+            {
+                internalDrag = false;
+            }
         }
 
         private void ShowInExplorer()
@@ -635,7 +688,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
         private async void Folder_DragDrop(object sender, DragEventArgs e)
         {
-            if (copying) { return; }
+            if (copying || internalDrag) { return; }
             // Handle FileDrop data.
             if (e.Data.GetDataPresent(DataFormats.FileDrop, true))
             {
@@ -718,6 +771,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
         {
 
             // If the data is a file, display the copy cursor.
+            if (internalDrag) { e.Effect = DragDropEffects.None; return; }
             if (e.Data.GetDataPresent(DataFormats.FileDrop, true))
             {
                 e.Effect = DragDropEffects.Copy;

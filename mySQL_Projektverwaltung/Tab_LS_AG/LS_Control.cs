@@ -39,6 +39,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             //cb_LS.Items.Clear();
             int i = 0;
             DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+            if (dt.Rows.Count == 0) { Status.Set("Lehrstuhl nicht gefunden"); return; }
             dtp_datecreated.Value = Convert.ToDateTime(dt.Rows[0][2].ToString());
             DBNull dbNullValue = DBNull.Value;
             if (dt.Rows[0][3] == dbNullValue)
@@ -166,6 +167,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                     DbConnParam.DbConn.Instance.CmdAddParam("@agid", e.TabPage.Tag.ToString());
                     DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+                    if (dt.Rows.Count == 0) { Status.Set("Arbeitsgruppe nicht gefunden"); return; }
 
                     AG_Control ag1 = new AG_Control();
                     ag1.Tag = dt.Rows[0][1].ToString(); //AGID

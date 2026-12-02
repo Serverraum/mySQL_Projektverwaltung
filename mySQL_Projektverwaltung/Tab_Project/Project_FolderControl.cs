@@ -91,7 +91,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                 if (i == 1)
                 {
-                    MessageBox.Show("ProjFolder Successfully added");
+                    Status.Set("Projektordner gespeichert");
                     //to complete Dir
                     folderprev = Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev;
                     folder = folderprev;
@@ -133,7 +133,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                                 }
                                 catch (Exception ex)
                                 {
-                                    MessageBox.Show(ex.Message);
+                                    Log.ShowError(ex);
                                 }
                             };
                             if (ret == RETURN.Change)
@@ -153,7 +153,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                                     int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                                     if (i == 1)
                                     {
-                                        MessageBox.Show("ProjFolder Successfully added");
+                                        Status.Set("Projektordner gespeichert");
                                         folder = folderprev;
                                         FolderCreated = true;
                                         LoadFiles(folderprev);
@@ -171,7 +171,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                                 int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                                 if (i == 1)
                                 {
-                                    MessageBox.Show("ProjFolder Successfully Resetted");
+                                    Status.Set("Projektordner zurückgesetzt");
                                     // Zurück in den Zustand "noch kein Ordner": Drag&Drop legt ihn dann neu an.
                                     folderprev = cf.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
                                     folder = null;
@@ -295,7 +295,6 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
                 if (File.Exists(item.Tag.ToString()))
                 {
-                    MessageBox.Show("File: " + item.Tag.ToString());
                     System.Diagnostics.Process.Start(new ProcessStartInfo { FileName = @item.Tag.ToString()/*@"http://. . . ."*/, UseShellExecute = true });
                     return;
                 }
@@ -353,7 +352,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                         int y = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                         if (y == 1)
                         {
-                            MessageBox.Show("ProjFolder Successfully added");
+                            Status.Set("Projektordner gespeichert");
                         }
                         folder = newFolder;
                         FolderCreated = true;
@@ -393,7 +392,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                     return;
                 }
             }
@@ -410,7 +409,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                     return;
                 }
             }

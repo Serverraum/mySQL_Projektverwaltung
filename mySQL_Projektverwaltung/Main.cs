@@ -48,6 +48,41 @@ namespace mySQL_Projektverwaltung
             project_DetailsControl1.SaveStateChanged += ProjectSaveStateChanged;
             project_MainControl1.UpdateProj += UpdateProj;
             project_MainControl1.UpdateUserControl1Reference(project_DetailsControl1);
+            InitStatusStrip();
+            AppEvents.ProjectSelected += LoadProject;
+            FormClosed += (s, e) => AppEvents.ProjectSelected -= LoadProject;
+        }
+
+        private System.Windows.Forms.ToolStripStatusLabel statusLabel;
+        private System.Windows.Forms.Timer statusClearTimer;
+
+        /// <summary>Statuszeile unten im Fenster: zeigt Erfolgsmeldungen statt MessageBoxen und blendet sie nach 6 s aus.</summary>
+        private void InitStatusStrip()
+        {
+            System.Windows.Forms.StatusStrip strip = new System.Windows.Forms.StatusStrip();
+            statusLabel = new System.Windows.Forms.ToolStripStatusLabel();
+            statusLabel.Spring = true;
+            statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            strip.Items.Add(statusLabel);
+            strip.Dock = DockStyle.Bottom;
+            Controls.Add(strip);
+            strip.SendToBack(); // wird vor dem (Fill-)TabControl angedockt
+
+            statusClearTimer = new System.Windows.Forms.Timer();
+            statusClearTimer.Interval = 6000;
+            statusClearTimer.Tick += (s, e) => { statusClearTimer.Stop(); statusLabel.Text = ""; };
+
+            Status.Changed += ShowStatus;
+            FormClosed += (s, e) => Status.Changed -= ShowStatus;
+        }
+
+        private void ShowStatus(string message)
+        {
+            if (IsDisposed || !IsHandleCreated) { return; }
+            if (InvokeRequired) { BeginInvoke(new Action<string>(ShowStatus), message); return; }
+            statusLabel.Text = message;
+            statusClearTimer.Stop();
+            statusClearTimer.Start();
         }
 
 

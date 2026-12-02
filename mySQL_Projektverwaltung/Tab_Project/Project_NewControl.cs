@@ -26,23 +26,9 @@ namespace mySQL_Projektverwaltung.Tab_Project
             {
                 long projID = DbConnParam.DbConn.Instance.DbLastInsertId();
                 /*------ Reload projAuswahl-Windows ------*/
-                foreach (var item in Application.OpenForms)
-                {
-                    ProjAuswahl projAuswahl = item as ProjAuswahl;
-                    if (projAuswahl != null)
-                    {
-                        projAuswahl.UpdateSurface();
-                    }
-                }
+                AppEvents.RaiseProjectListChanged();
                 /*------ Reload Main Project Page ------*/
-                foreach (var item in Application.OpenForms)
-                {
-                    Main main = item as Main;
-                    if (main != null)
-                    {
-                        main.LoadProject(projID);
-                    }
-                }
+                AppEvents.RaiseProjectSelected(projID);
                 //LoadNewProject
             }
             /*using (var form = new NewProj_Form())

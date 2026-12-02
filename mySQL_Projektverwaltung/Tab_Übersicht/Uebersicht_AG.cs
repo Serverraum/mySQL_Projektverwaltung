@@ -72,7 +72,7 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                 }
             }
         }
@@ -111,7 +111,7 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                 }
             }
         }

@@ -93,6 +93,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                     DbConnParam.DbConn.Instance.CmdAddParam("@lsid", e.TabPage.Tag.ToString());
                     DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+                    if (dt.Rows.Count == 0) { Status.Set("Lehrstuhl nicht gefunden"); return; }
   
                     LS_Control ls1 = new LS_Control();
                     ls1.Tag = dt.Rows[0][0].ToString(); //LSID: wird ausgelesen

@@ -1,4 +1,4 @@
-using QuestPDF.Helpers;
+﻿using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 //using QuestPDF.Drawing;
 using QuestPDF.Fluent;
@@ -119,12 +119,12 @@ namespace mySQL_Projektverwaltung
                 sql = "SELECT ls FROM ls WHERE LSID = @LSID";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@LSID", drproj["lsid"]);
-                ls = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                ls = DbConnParam.DbConn.Instance.DbScalarString("");
                 //Get AG
                 sql = "SELECT ag FROM ag WHERE AGID = @AGID";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@AGID", drproj["agid"]);
-                ag = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                ag = DbConnParam.DbConn.Instance.DbScalarString("");
 
                 DateTime date;
                 DateTime.TryParse(drproj["date"].ToString(), out date);

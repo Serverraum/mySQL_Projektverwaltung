@@ -40,6 +40,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             //cb_LS.Items.Clear();
 
             DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+            if (dt.Rows.Count == 0) { Status.Set("Arbeitsgruppe nicht gefunden"); return; }
             dtp_datecreated.Value = Convert.ToDateTime(dt.Rows[0][3].ToString());
             DBNull dbNullValue = DBNull.Value;
             if (dt.Rows[0][4] == dbNullValue)
@@ -98,14 +99,18 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
                 string sql = "SELECT dateremoved FROM ag WHERE AGID = @agid ";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@agid", this.Name.ToString());
-                DateTime dt = new DateTime();
-                if (DbConnParam.DbConn.Instance.DbScalar() == DBNull.Value)
+                // Nur einmal abfragen (der Befehl wird beim Ausführen verbraucht); SQLite liefert Text, MySQL DateTime.
+                object removed = DbConnParam.DbConn.Instance.DbScalar();
+                DateTime removedDate;
+                if (removed == null || removed == DBNull.Value
+                    || !DateTime.TryParse(Convert.ToString(removed, System.Globalization.CultureInfo.InvariantCulture),
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out removedDate))
                 {
                     dtp_dateremoved.Value = DateTime.Now;
                 }
                 else
                 {
-                    dtp_dateremoved.Value = (DateTime)DbConnParam.DbConn.Instance.DbScalar();
+                    dtp_dateremoved.Value = removedDate;
                 }
 
             }

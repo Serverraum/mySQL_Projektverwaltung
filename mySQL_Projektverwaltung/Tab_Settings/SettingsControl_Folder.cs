@@ -35,7 +35,6 @@ namespace mySQL_Projektverwaltung
             dlg.Title = "Select Main Project Folder";
             if (dlg.ShowDialog() == true)
             {
-                MessageBox.Show(dlg.ResultPath);
                 Settings.Instance.ProjFolder.MainFolder = dlg.ResultPath;
                 tb_folder.Text = Settings.Instance.ProjFolder.MainFolder;
             }

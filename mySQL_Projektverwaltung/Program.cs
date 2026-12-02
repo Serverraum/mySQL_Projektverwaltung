@@ -21,9 +21,31 @@ namespace mySQL_Projektverwaltung
         {
             System.Environment.SetEnvironmentVariable("SQLite_NoConfigure", "1");
             AppDomain.CurrentDomain.AssemblyResolve += OnResolveAssembly;
+
+            // Globale Fehlerbehandlung: Exceptions in Event-Handlern beenden das Programm nicht mehr,
+            // sondern werden protokolliert und dem Benutzer angezeigt.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Log.ShowError(e.Exception, "Unerwarteter Fehler");
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                Log.Error("Nicht behandelte Ausnahme (Programm wird beendet)", e.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (s, e) =>
+            {
+                Log.Error("Unbeobachtete Task-Ausnahme", e.Exception);
+                e.SetObserved();
+            };
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Main());
+            Log.Info("Programmstart");
+            try
+            {
+                Application.Run(new Main());
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex, "Das Programm konnte nicht gestartet werden");
+            }
+            Log.Info("Programmende");
         }
         /// <summary>
         /// Hooks to assembly resolver and tries to load assembly (.dll)
@@ -41,7 +63,7 @@ namespace mySQL_Projektverwaltung
             var path = assemblyName.Name + ".dll";
             if (!assemblyName.CultureInfo.Equals(CultureInfo.InvariantCulture))
             {
-                path = $"{assemblyName.CultureInfo}\\${path}";
+                path = $"{assemblyName.CultureInfo}\\{path}";
             }
 
             using var stream = executingAssembly.GetManifestResourceStream(path);

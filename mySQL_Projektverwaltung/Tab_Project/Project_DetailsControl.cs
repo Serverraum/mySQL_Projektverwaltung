@@ -38,7 +38,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             string text = "";
             try
             {
-                text = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                text = DbConnParam.DbConn.Instance.DbScalarString("");
                 richTextBox1.Rtf = text;
             }
             catch (ArgumentException) //Falls Text nicht im RTF-Format ist, Fallback auf Normaltext.

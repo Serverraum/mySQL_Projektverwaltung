@@ -35,18 +35,18 @@ namespace mySQL_Projektverwaltung
                 if (e.RowIndex == dataGridView1.Rows.Count - 1)// && e.ColumnIndex == dataGridView1.Columns.Count - 1)
                 {
                     // Einen neuen Datensatz hinzufügen
-                    MessageBox.Show("Neuer Eintrag");
+                    Status.Set("Neuer Eintrag");
                     try
                     {
                         string sql = @"SELECT LSID FROM proj WHERE projID=@projID";
                         DbConnParam.DbConn.Instance.DbAddCmd(sql);
                         DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                        string LSID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                        string LSID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                         sql = @"SELECT AGID FROM proj WHERE projID=@projID";
                         DbConnParam.DbConn.Instance.DbAddCmd(sql);
                         DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                        string AGID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                        string AGID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                         sql = @"INSERT INTO projTime (date, description, time_h, projID, LSID, AGID) VALUES (@date, @description, @time_h, @projID, @LSID, @AGID)";
                         DbConnParam.DbConn.Instance.DbAddCmd(sql);
@@ -61,7 +61,7 @@ namespace mySQL_Projektverwaltung
 
                         if (i == 1)
                         {
-                            MessageBox.Show("Successfully Updated!");
+                            Status.Set("Gespeichert");
                             ReadDataProjHours();
                             dataGridView1.ClearSelection();
                             dataGridView1.CurrentCell = null;
@@ -69,7 +69,7 @@ namespace mySQL_Projektverwaltung
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(ex.Message);
+                        Log.ShowError(ex);
                     }
 
                     // DataRow newRow = dataSet.Tables["YourTable"].NewRow();
@@ -82,11 +82,11 @@ namespace mySQL_Projektverwaltung
             catch (System.ArgumentOutOfRangeException)
             {
                 //ToDo: NewLine oder empty
-                MessageBox.Show("Argument out of Range; DataGridView1. TODO NEWLINE ODER EMPTY");
+                Log.Warn("NewRow_DGVprojHours: Zeilenindex außerhalb des Bereichs");
             }
             catch (System.InvalidCastException)
             {
-                MessageBox.Show("InvalidCastException;DataGridView1. DBNull");
+                Log.Warn("NewRow_DGVprojHours: ungültiger Zellwert (DBNull)");
             }
 
         }
@@ -122,7 +122,7 @@ namespace mySQL_Projektverwaltung
                     this.BeginInvoke(new MethodInvoker(() => //Async Update, sonst Recursion-Error: System.InvalidOperationException: "Der Vorgang ist ungültig, da er einen Wiedereintrittsaufruf an die SetCurrentCellAddressCore-Funktion zur Folge hat."
 
                     {
-                        MessageBox.Show("Successfully Updated!");
+                        Status.Set("Gespeichert");
                         ReadDataProjHours();
                         dataGridView1.ClearSelection();
                         dataGridView1.CurrentCell = null;
@@ -132,7 +132,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 
@@ -150,14 +150,14 @@ namespace mySQL_Projektverwaltung
                     int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                     if (i == 1)
                     {
-                        MessageBox.Show("Successfully Deleted!");
+                        Status.Set("Gelöscht");
                         dataGridView1.ClearSelection();
                         dataGridView1.CurrentCell = null;
                     }
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                 }
             }
             else if (dialogResult == DialogResult.No)
@@ -224,7 +224,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 

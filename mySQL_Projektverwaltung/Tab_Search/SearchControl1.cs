@@ -127,7 +127,7 @@ namespace mySQL_Projektverwaltung.Tab_Search
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 
@@ -137,14 +137,7 @@ namespace mySQL_Projektverwaltung.Tab_Search
             long projID = Convert.ToInt64(dataGridView1.Rows[e.RowIndex].Cells[0].Value);
             TabControl parentTabControl = this.Parent.Parent as TabControl;
             parentTabControl.SelectedTab = parentTabControl.TabPages["Projekt"];
-            foreach (var item in Application.OpenForms)
-            {
-                Main main = item as Main;
-                if (main != null)
-                {
-                    main.LoadProject(projID);
-                }
-            }
+            AppEvents.RaiseProjectSelected(projID);
         }
 
         private void cb_Load(object sender, EventArgs e)

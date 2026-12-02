@@ -63,6 +63,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
                 dtProj = DbConnParam.DbConn.Instance.DbGetDataTable();
+                if (dtProj.Rows.Count == 0) { Status.Set("Projekt " + projID + " nicht gefunden"); return; }
                 string projDate = dtProj.Rows[0][1].ToString();
                 string projLSID = dtProj.Rows[0][2].ToString();
                 string projAGID = dtProj.Rows[0][3].ToString();
@@ -108,7 +109,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 
@@ -144,13 +145,13 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-                string LSID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                string LSID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                 /*Get AGID from AG name*/
                 sql = @"SELECT AGID FROM ag WHERE AG=@AG";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@AG", cb_AG.SelectedItem.ToString());
-                string AGID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                string AGID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                 /*------ Prepare Commit ------*/
                 sql = @"UPDATE proj set date=@date, LSID=@LSID, AGID=@AGID, name=@name, email=@email, tel=@tel, desc_short=@desc_short, desc_long=@desc_long, completed=@completed WHERE ProjID= @id";
@@ -199,17 +200,10 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
                 if (i == 1)
                 {
-                    MessageBox.Show("Successfully Updated!");
+                    Status.Set("Gespeichert");
                     //update windows
                     /*------ Reload projAuswahl-Windows ------*/
-                    foreach (var item in Application.OpenForms)
-                    {
-                        ProjAuswahl projAuswahl = item as ProjAuswahl;
-                        if (projAuswahl != null)
-                        {
-                            projAuswahl.UpdateSurface();
-                        }
-                    }
+                    AppEvents.RaiseProjectListChanged();
                     /*------ Reload Main Project Page ------*/
                     OnUpdateProject(projID);
                     //main.LoadProject(projID);
@@ -217,7 +211,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
 
         }
@@ -240,7 +234,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
             DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-            string LSID = DbConnParam.DbConn.Instance.DbScalar().ToString(); ; //get LSID from name, da cb_LS keine Tags unterstützt
+            string LSID = DbConnParam.DbConn.Instance.DbScalarString() ?? throw new InvalidOperationException("Der Lehrstuhl '" + cb_LS.SelectedItem + "' wurde in der Datenbank nicht gefunden."); //get LSID from name, da cb_LS keine Tags unterstützt
 
 
             string dateString = mtb_date.Text.ToString();
@@ -304,7 +298,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 foreach (DataRow dr in dt.Rows)
                 {
                     cb_AG.Items.Add(dr[2].ToString());
-                    if (dtProj.Rows[0][3].ToString() == dr[0].ToString())
+                    if (dtProj != null && dtProj.Rows.Count > 0 && dtProj.Rows[0][3].ToString() == dr[0].ToString())
                     {
                         cb_AG.SelectedIndex = i;
 

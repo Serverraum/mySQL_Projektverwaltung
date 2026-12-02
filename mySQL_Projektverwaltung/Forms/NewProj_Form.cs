@@ -60,7 +60,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 
@@ -102,13 +102,13 @@ namespace mySQL_Projektverwaltung
                 string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-                string LSID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                string LSID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                 /*Get AGID from AG name*/
                 sql = @"SELECT AGID FROM ag WHERE AG=@AG";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@AG", cb_AG.SelectedItem.ToString());
-                string AGID = DbConnParam.DbConn.Instance.DbScalar().ToString();
+                string AGID = DbConnParam.DbConn.Instance.DbScalarString("");
 
                 /*------ Prepare Commit ------*/
                 sql = @"INSERT INTO proj (date, LSID, AGID, name, email, tel, desc_short) VALUES (@date, @LSID, @AGID, @name, @email, @tel, @desc_short)";
@@ -135,7 +135,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
 
         }
@@ -146,7 +146,7 @@ namespace mySQL_Projektverwaltung
             string sql = @"SELECT LSID FROM ls WHERE LS=@LS";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
             DbConnParam.DbConn.Instance.CmdAddParam("@LS", cb_LS.SelectedItem.ToString());
-            string LSID = DbConnParam.DbConn.Instance.DbScalar().ToString(); ; //get LSID from name, da cb_LS keine Tags unterstützt
+            string LSID = DbConnParam.DbConn.Instance.DbScalarString() ?? throw new InvalidOperationException("Der Lehrstuhl '" + cb_LS.SelectedItem + "' wurde in der Datenbank nicht gefunden."); //get LSID from name, da cb_LS keine Tags unterstützt
 
 
             string dateString = DateTime.Now.ToString("s");

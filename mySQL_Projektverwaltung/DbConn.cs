@@ -202,7 +202,7 @@ namespace mySQL_Projektverwaltung
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show(e.Message);
+                    Log.ShowError(e);
                 }
             }
             public void connSaveParam()// Save Param to JSON
@@ -469,6 +469,23 @@ namespace mySQL_Projektverwaltung
             public Object DbScalar()//Single Cell
             {
                 return Execute<object>(cmd => cmd.ExecuteScalar(), false);
+            }
+
+            /// <summary>
+            /// Einzelwert als Text; null, wenn die Abfrage keine Zeile liefert oder der Wert NULL ist
+            /// (statt NullReferenceException bei DbScalar().ToString()).
+            /// </summary>
+            public string DbScalarString()
+            {
+                object o = DbScalar();
+                if (o == null || o == DBNull.Value) { return null; }
+                return Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            /// <summary>Wie DbScalarString, liefert bei fehlendem Wert aber den angegebenen Ersatzwert.</summary>
+            public string DbScalarString(string fallback)
+            {
+                return DbScalarString() ?? fallback;
             }
 
             /// <summary>

@@ -25,6 +25,14 @@ namespace mySQL_Projektverwaltung
         public ProjAuswahl()
         {
             InitializeComponent();
+            AppEvents.ProjectListChanged += OnProjectListChanged;
+            FormClosed += (s, e) => AppEvents.ProjectListChanged -= OnProjectListChanged;
+        }
+
+        private void OnProjectListChanged()
+        {
+            if (IsDisposed) { return; }
+            UpdateSurface();
         }
 
         public void UpdateSurface()
@@ -59,7 +67,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 

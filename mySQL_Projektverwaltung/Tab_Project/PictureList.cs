@@ -133,7 +133,7 @@ namespace mySQL_Projektverwaltung
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                Log.ShowError(ex);
             }
         }
 
@@ -225,7 +225,7 @@ namespace mySQL_Projektverwaltung
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                     return;
                 }
             }
@@ -242,7 +242,7 @@ namespace mySQL_Projektverwaltung
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message);
+                    Log.ShowError(ex);
                     return;
                 }
             }
@@ -347,7 +347,7 @@ namespace mySQL_Projektverwaltung
             {
                 MessageBox.Show(e.Message);
             }
-            catch (Exception e) { MessageBox.Show(e.Message); }
+            catch (Exception e) { Log.ShowError(e); }
         }
         /*------ Remove Pics from DB and screen ------*/
         private void DeletePics(int index)
@@ -370,7 +370,7 @@ namespace mySQL_Projektverwaltung
                 catch (Exception e)
                 {
                     // Nicht aus der Liste entfernen, wenn es in der DB bleibt - sonst taucht es beim nächsten Laden wieder auf.
-                    MessageBox.Show(e.Message);
+                    Log.ShowError(e);
                     return;
                 }
             }

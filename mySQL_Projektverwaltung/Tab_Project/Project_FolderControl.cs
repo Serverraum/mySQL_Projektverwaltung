@@ -30,6 +30,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
         {
             InitializeComponent();
             setctrl.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
+            InitFileList();
         }
         SettingsControl_Folder setctrl = new SettingsControl_Folder();
         long projID;
@@ -205,11 +206,12 @@ namespace mySQL_Projektverwaltung.Tab_Project
             DirectoryInfo[] subdirs = topdir.GetDirectories();
             FileInfo[] subfiles = topdir.GetFiles();
 
+            listView_projfolder.ListViewItemSorter = null; // während des Befüllens nicht bei jedem Eintrag sortieren
             if (!WithoutClear) { listView_projfolder.Clear(); }
             tb_folder.Text = folderprev;
-            listView_projfolder.Columns.Add("Name", "Name");
-            listView_projfolder.Columns.Add("Changed", "Changed");
-            listView_projfolder.Columns.Add("Size", "Size");
+            listView_projfolder.Columns.Add("Name", ColumnTitles[0], 240);
+            listView_projfolder.Columns.Add("Changed", ColumnTitles[1], 120);
+            listView_projfolder.Columns.Add("Size", ColumnTitles[2], 80);
             // Alte ImageLists freigeben UND auf null setzen. Sonst schreibt AddItemToListView
             // in eine bereits disposed ImageList, und die LargeImageList wächst bei jedem Laden weiter.
             ImageList oldSmall = listView_projfolder.SmallImageList;
@@ -229,6 +231,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 ListViewHelper.AddItemToListView(listView_projfolder, file.FullName, i);
                 i++;
             }
+            ApplySort();
             //ListViewHelper.AddItemToListView(yourListView, "C:\\example\\example.txt");
             //ListViewHelper.AddItemToListView(yourListView, "C:\\example\\exampleFolder");
 
@@ -238,64 +241,335 @@ namespace mySQL_Projektverwaltung.Tab_Project
         private void listView_projfolder_DoubleClick_1(object sender, EventArgs e)
         {
             if (listView_projfolder.SelectedItems.Count == 0) { return; }
-            var item = listView_projfolder.SelectedItems[0];
-            if (item != null)
+            OpenItem(listView_projfolder.SelectedItems[0]);
+        }
+
+        // ---------------------------------------------------------------------------------------------
+        // Dateiliste: Navigation, Sortierung, Kontextmenü, Tastatur
+        // ---------------------------------------------------------------------------------------------
+
+        private const string BackTag = "FileTop";
+        private static readonly string[] ColumnTitles = { "Name", "Geändert", "Größe" };
+        private readonly FileItemComparer sorter = new FileItemComparer();
+        private ToolStripMenuItem miOpen, miExplorer, miRename, miDelete, miNewFolder, miRefresh;
+
+        private void InitFileList()
+        {
+            listView_projfolder.View = View.Details;
+            listView_projfolder.FullRowSelect = true;
+            listView_projfolder.LabelEdit = true;
+
+            var menu = new ContextMenuStrip();
+            miOpen = new ToolStripMenuItem("Öffnen", null, (s, e) => OpenSelected());
+            miExplorer = new ToolStripMenuItem("Im Explorer anzeigen", null, (s, e) => ShowInExplorer());
+            miRename = new ToolStripMenuItem("Umbenennen (F2)", null, (s, e) => RenameSelected());
+            miDelete = new ToolStripMenuItem("Löschen (Entf)", null, (s, e) => DeleteSelected());
+            miNewFolder = new ToolStripMenuItem("Neuer Ordner", null, (s, e) => NewFolder());
+            miRefresh = new ToolStripMenuItem("Aktualisieren (F5)", null, (s, e) => RefreshList());
+            menu.Items.AddRange(new ToolStripItem[]
             {
-                //MessageBox.Show(item.Tag.ToString());
-                if (item.Tag.ToString() == "FileTop")
+                miOpen, miExplorer, new ToolStripSeparator(), miRename, miDelete, new ToolStripSeparator(), miNewFolder, miRefresh
+            });
+            menu.Opening += (s, e) =>
+            {
+                bool hasSel = SelectedPaths().Count > 0;
+                bool single = SelectedPaths().Count == 1;
+                bool folderOk = !string.IsNullOrEmpty(folder) && Directory.Exists(folder);
+                miOpen.Enabled = single;
+                miExplorer.Enabled = hasSel || folderOk;
+                miRename.Enabled = single;
+                miDelete.Enabled = hasSel;
+                miNewFolder.Enabled = folderOk;
+                miRefresh.Enabled = folderOk;
+            };
+            listView_projfolder.ContextMenuStrip = menu;
+
+            listView_projfolder.KeyDown += listView_projfolder_KeyDown;
+            listView_projfolder.ColumnClick += listView_projfolder_ColumnClick;
+            listView_projfolder.BeforeLabelEdit += listView_projfolder_BeforeLabelEdit;
+            listView_projfolder.AfterLabelEdit += listView_projfolder_AfterLabelEdit;
+        }
+
+        private static bool SamePath(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) { return false; }
+            try
+            {
+                return string.Equals(
+                    System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(a)),
+                    System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(b)),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>Zeigt den Inhalt eines (Unter-)Ordners; unterhalb des Projektordners mit "Back"-Eintrag.</summary>
+        private void ShowFolder(string dir)
+        {
+            folder = dir;
+            listView_projfolder.ListViewItemSorter = null;
+            listView_projfolder.Clear();
+            if (!SamePath(dir, ResolveFolder(folderprev)))
+            {
+                ListViewItem back = new ListViewItem();
+                back.Tag = BackTag;
+                back.Text = "Back";
+                listView_projfolder.Items.Add(back);
+            }
+            try
+            {
+                LoadFiles(dir, true);
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+                string root = ResolveFolder(folderprev);
+                if (!SamePath(dir, root) && Directory.Exists(root)) { ShowFolder(root); }
+            }
+        }
+
+        private void RefreshList()
+        {
+            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder)) { ShowFolder(folder); }
+        }
+
+        private void GoUp()
+        {
+            if (string.IsNullOrEmpty(folder)) { return; }
+            if (SamePath(folder, ResolveFolder(folderprev))) { return; }
+            string parent = Directory.GetParent(folder)?.FullName;
+            if (parent != null) { ShowFolder(parent); }
+        }
+
+        private void OpenItem(ListViewItem item)
+        {
+            string path = item?.Tag as string;
+            if (path == null) { return; }
+            if (path == BackTag) { GoUp(); return; }
+            if (Directory.Exists(path)) { ShowFolder(path); return; }
+            if (File.Exists(path))
+            {
+                try
                 {
-                    //MessageBox.Show("TopFolder");
-                    folder = Directory.GetParent(folder).ToString();
-                    listView_projfolder.Clear();
-                    if (folder != folderprev) //Maybe convert locally to DirectoryInfo to check, if it's the same folder.
+                    System.Diagnostics.Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Log.ShowError(ex);
+                }
+            }
+        }
+
+        private void OpenSelected()
+        {
+            if (listView_projfolder.SelectedItems.Count > 0) { OpenItem(listView_projfolder.SelectedItems[0]); }
+        }
+
+        /// <summary>Pfade der markierten Einträge (ohne "Back").</summary>
+        private List<string> SelectedPaths()
+        {
+            var list = new List<string>();
+            foreach (ListViewItem item in listView_projfolder.SelectedItems)
+            {
+                string p = item.Tag as string;
+                if (p != null && p != BackTag) { list.Add(p); }
+            }
+            return list;
+        }
+
+        private void listView_projfolder_KeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.KeyCode)
+            {
+                case Keys.Enter: OpenSelected(); e.Handled = true; e.SuppressKeyPress = true; break;
+                case Keys.Delete: DeleteSelected(); e.Handled = true; break;
+                case Keys.F2: RenameSelected(); e.Handled = true; break;
+                case Keys.F5: RefreshList(); e.Handled = true; break;
+                case Keys.Back: GoUp(); e.Handled = true; break;
+            }
+        }
+
+        private void listView_projfolder_ColumnClick(object sender, ColumnClickEventArgs e)
+        {
+            if (e.Column == sorter.Column) { sorter.Ascending = !sorter.Ascending; }
+            else { sorter.Column = e.Column; sorter.Ascending = true; }
+            ApplySort();
+        }
+
+        private void ApplySort()
+        {
+            for (int i = 0; i < listView_projfolder.Columns.Count && i < ColumnTitles.Length; i++)
+            {
+                string arrow = i == sorter.Column ? (sorter.Ascending ? " ▲" : " ▼") : "";
+                listView_projfolder.Columns[i].Text = ColumnTitles[i] + arrow;
+            }
+            listView_projfolder.ListViewItemSorter = sorter; // sortiert sofort
+            listView_projfolder.Sort();
+        }
+
+        private void ShowInExplorer()
+        {
+            try
+            {
+                List<string> paths = SelectedPaths();
+                if (paths.Count > 0)
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + paths[0] + "\"") { UseShellExecute = true });
+                }
+                else if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                {
+                    Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
+        }
+
+        private void RenameSelected()
+        {
+            if (listView_projfolder.SelectedItems.Count != 1) { return; }
+            ListViewItem item = listView_projfolder.SelectedItems[0];
+            if ((item.Tag as string) == BackTag) { return; }
+            item.BeginEdit();
+        }
+
+        private void listView_projfolder_BeforeLabelEdit(object sender, LabelEditEventArgs e)
+        {
+            if ((listView_projfolder.Items[e.Item].Tag as string) == BackTag) { e.CancelEdit = true; }
+        }
+
+        private void listView_projfolder_AfterLabelEdit(object sender, LabelEditEventArgs e)
+        {
+            if (e.Label == null) { return; } // abgebrochen
+            ListViewItem item = listView_projfolder.Items[e.Item];
+            string oldPath = item.Tag as string;
+            if (oldPath == null || oldPath == BackTag) { e.CancelEdit = true; return; }
+
+            string newName = e.Label.Trim();
+            string oldName = System.IO.Path.GetFileName(oldPath);
+            if (newName == oldName) { e.CancelEdit = true; return; }
+            if (newName.Length == 0 || newName.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+            {
+                MessageBox.Show(this, "Der Name ist leer oder enthält ungültige Zeichen.", "Umbenennen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                e.CancelEdit = true;
+                return;
+            }
+            string newPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(oldPath), newName);
+            bool caseOnly = string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase);
+            if (!caseOnly && (File.Exists(newPath) || Directory.Exists(newPath)))
+            {
+                MessageBox.Show(this, "Es gibt bereits eine Datei oder einen Ordner mit diesem Namen.", "Umbenennen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                e.CancelEdit = true;
+                return;
+            }
+            try
+            {
+                if (Directory.Exists(oldPath)) { Directory.Move(oldPath, newPath); }
+                else { File.Move(oldPath, newPath); }
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+                e.CancelEdit = true;
+                return;
+            }
+            Status.Set("Umbenannt: " + newName);
+            BeginInvoke(new Action(RefreshList)); // Liste neu aufbauen (Tag/Vorschaubild passen sonst nicht mehr)
+        }
+
+        private void DeleteSelected()
+        {
+            List<string> paths = SelectedPaths();
+            if (paths.Count == 0) { return; }
+            string text = paths.Count == 1
+                ? "\u201E" + System.IO.Path.GetFileName(paths[0]) + "\u201C wirklich löschen?"
+                : paths.Count + " Elemente wirklich löschen?";
+            text += "\r\n(Wird in den Papierkorb verschoben, sofern das Laufwerk einen hat.)";
+            if (MessageBox.Show(this, text, "Löschen", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { return; }
+            try
+            {
+                foreach (string p in paths)
+                {
+                    if (Directory.Exists(p))
                     {
-                        //Add Back-Document
-                        ListViewItem BackDir = new ListViewItem();
-                        BackDir.Tag = "FileTop"; // or any other object
-                        BackDir.Text = "Back";
-                        //myItem.ImageIndex = count;
-
-                        //if (listView.LargeImageList is null) { listView.LargeImageList = new ImageList(); }
-                        ////Bitmap imageL = WindowsThumbnailProvider.GetThumbnail(path, 256, 256, ThumbnailOptions.BiggerSizeOk);
-                        //if (imageL != null) { listView.LargeImageList.Images.Add(path, imageL); } else { listView.LargeImageList.Images.Add(path, image); }
-                        ////listView.LargeImageList.Images.Add(path,image);
-                        //listView.SmallImageList.Images.Add(path, image);
-
-                        listView_projfolder.Items.Add(BackDir);
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(p,
+                            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     }
-
-                    LoadFiles(folder, true);
-                    return;
+                    else if (File.Exists(p))
+                    {
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p,
+                            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    }
                 }
-                if (Directory.Exists(item.Tag.ToString()))
+                Status.Set(paths.Count == 1 ? "Gelöscht" : paths.Count + " Elemente gelöscht");
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
+            RefreshList();
+        }
+
+        private void NewFolder()
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                MessageBox.Show(this, "Es gibt noch keinen Projektordner. Das Hineinziehen von Dateien legt ihn an.", "Neuer Ordner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string path = System.IO.Path.Combine(folder, "Neuer Ordner");
+            for (int n = 2; Directory.Exists(path) || File.Exists(path); n++)
+            {
+                path = System.IO.Path.Combine(folder, "Neuer Ordner (" + n + ")");
+            }
+            try { Directory.CreateDirectory(path); }
+            catch (Exception ex) { Log.ShowError(ex); return; }
+
+            RefreshList();
+            foreach (ListViewItem it in listView_projfolder.Items)
+            {
+                if (string.Equals(it.Tag as string, path, StringComparison.OrdinalIgnoreCase))
                 {
-                    //MessageBox.Show("Dir: " + item.Tag.ToString());
-                    //Add Back-Document
-                    ListViewItem BackDir = new ListViewItem();
-                    BackDir.Tag = "FileTop"; // or any other object
-                    BackDir.Text = "Back";
-                    //myItem.ImageIndex = count;
-
-                    //if (listView.LargeImageList is null) { listView.LargeImageList = new ImageList(); }
-                    ////Bitmap imageL = WindowsThumbnailProvider.GetThumbnail(path, 256, 256, ThumbnailOptions.BiggerSizeOk);
-                    //if (imageL != null) { listView.LargeImageList.Images.Add(path, imageL); } else { listView.LargeImageList.Images.Add(path, image); }
-                    ////listView.LargeImageList.Images.Add(path,image);
-                    //listView.SmallImageList.Images.Add(path, image);
-                    folder = item.Tag.ToString();
-                    listView_projfolder.Clear();
-                    listView_projfolder.Items.Add(BackDir);
-                    LoadFiles(folder, true);
-                    return;
+                    it.Selected = true;
+                    it.EnsureVisible();
+                    it.BeginEdit();
+                    break;
                 }
+            }
+        }
 
-                ///Start File
+        /// <summary>Sortierung: "Back" zuerst, dann Ordner, dann nach Spalte (Name/Datum/Größe).</summary>
+        private sealed class FileItemComparer : System.Collections.IComparer
+        {
+            public int Column;
+            public bool Ascending = true;
 
-                if (File.Exists(item.Tag.ToString()))
-                {
-                    System.Diagnostics.Process.Start(new ProcessStartInfo { FileName = @item.Tag.ToString()/*@"http://. . . ."*/, UseShellExecute = true });
-                    return;
-                }
+            public int Compare(object a, object b)
+            {
+                ListViewItem x = (ListViewItem)a, y = (ListViewItem)b;
+                bool backX = (x.Tag as string) == BackTag, backY = (y.Tag as string) == BackTag;
+                if (backX || backY) { return backX == backY ? 0 : (backX ? -1 : 1); }
 
+                bool dirX = x.Name == "D", dirY = y.Name == "D";
+                if (dirX != dirY) { return dirX ? -1 : 1; }
+
+                int r = 0;
+                if (Column == 1) { r = KeyDate(x).CompareTo(KeyDate(y)); }
+                else if (Column == 2) { r = KeySize(x).CompareTo(KeySize(y)); }
+                if (r == 0) { r = string.Compare(x.Text, y.Text, StringComparison.CurrentCultureIgnoreCase); }
+                return Ascending ? r : -r;
+            }
+
+            private static DateTime KeyDate(ListViewItem i)
+            {
+                return i.SubItems.Count > 1 && i.SubItems[1].Tag is DateTime d ? d : DateTime.MinValue;
+            }
+
+            private static long KeySize(ListViewItem i)
+            {
+                return i.SubItems.Count > 2 && i.SubItems[2].Tag is long l ? l : 0L;
             }
         }
 
@@ -411,7 +685,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                         Cursor = Cursors.Default;
                     }
                     Status.Set("Kopieren abgeschlossen");
-                    LoadFiles(folder);
+                    ShowFolder(folder);
                 }
                 catch (Exception ex)
                 {
@@ -524,14 +798,18 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
             bool isDir = Directory.Exists(path);
             bool isFile = !isDir && File.Exists(path);
+            myItem.Name = isDir ? "D" : "F"; // für die Sortierung (Ordner zuerst)
 
             ///Add SUB-Details for DetailView
             ListViewItem.ListViewSubItem subItem = new ListViewItem.ListViewSubItem(myItem, "Changed");
             subItem.Name = "Changed";
             string date = "";
-            if (isDir) { date = Directory.GetLastWriteTime(path).ToShortDateString(); }
-            else if (isFile) { date = File.GetLastWriteTime(path).ToShortDateString(); }
+            DateTime changed = DateTime.MinValue;
+            if (isDir) { changed = Directory.GetLastWriteTime(path); }
+            else if (isFile) { changed = File.GetLastWriteTime(path); }
+            if (isDir || isFile) { date = changed.ToString("g"); }
             subItem.Text = "" + date;
+            subItem.Tag = changed; // Sortierschlüssel
             myItem.SubItems.Add(subItem);
 
             subItem = new ListViewItem.ListViewSubItem(myItem, "FileSize");
@@ -541,6 +819,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             else if (isFile) { lenght = new FileInfo(path).FormatBytes(); }
             if (lenght == "0 B") { lenght = ""; }
             subItem.Text = "" + lenght;
+            subItem.Tag = isFile ? new FileInfo(path).Length : 0L; // Sortierschlüssel
             myItem.SubItems.Add(subItem);
 
             listView.Items.Add(myItem);

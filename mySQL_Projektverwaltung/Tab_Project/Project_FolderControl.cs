@@ -208,7 +208,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
             listView_projfolder.ListViewItemSorter = null; // während des Befüllens nicht bei jedem Eintrag sortieren
             if (!WithoutClear) { listView_projfolder.Clear(); }
-            tb_folder.Text = folderprev;
+            tb_folder.Text = dirstr;
             listView_projfolder.Columns.Add("Name", ColumnTitles[0], 240);
             listView_projfolder.Columns.Add("Changed", ColumnTitles[1], 120);
             listView_projfolder.Columns.Add("Size", ColumnTitles[2], 80);
@@ -284,6 +284,26 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 miRefresh.Enabled = folderOk;
             };
             listView_projfolder.ContextMenuStrip = menu;
+
+            // Kompakte Leiste statt der großen Ansichts-Knöpfe.
+            var bar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, RenderMode = ToolStripRenderMode.System };
+            var view = new ToolStripDropDownButton("Ansicht") { ToolTipText = "Darstellung der Dateiliste" };
+            view.DropDownItems.Add(new ToolStripMenuItem("Details", null, (s, e) => listView_projfolder.View = View.Details));
+            view.DropDownItems.Add(new ToolStripMenuItem("Liste", null, (s, e) => listView_projfolder.View = View.List));
+            view.DropDownItems.Add(new ToolStripMenuItem("Kleine Symbole", null, (s, e) => listView_projfolder.View = View.SmallIcon));
+            view.DropDownItems.Add(new ToolStripMenuItem("Große Symbole", null, (s, e) => listView_projfolder.View = View.LargeIcon));
+            view.DropDownItems.Add(new ToolStripMenuItem("Kacheln", null, (s, e) => listView_projfolder.View = View.Tile));
+            var openExplorer = new ToolStripButton("Ordner im Explorer öffnen") { ToolTipText = "Aktuellen Ordner im Windows-Explorer öffnen" };
+            openExplorer.Click += (s, e) => OpenFolderInExplorer();
+            var newFolder = new ToolStripButton("Neuer Ordner");
+            newFolder.Click += (s, e) => NewFolder();
+            var refresh = new ToolStripButton("Aktualisieren") { ToolTipText = "Liste neu laden (F5)" };
+            refresh.Click += (s, e) => RefreshList();
+            var change = new ToolStripButton("Ordner ändern…") { ToolTipText = "Anderen Projektordner wählen" };
+            change.Click += (s, e) => ChangeProjectFolder();
+            bar.Items.AddRange(new ToolStripItem[] { view, new ToolStripSeparator(), openExplorer, newFolder, refresh, new ToolStripSeparator(), change });
+            Controls.Add(bar);
+            Controls.SetChildIndex(bar, Controls.GetChildIndex(listView_projfolder) + 1); // unter Pfadfeld, über der Liste
 
             listView_projfolder.KeyDown += listView_projfolder_KeyDown;
             listView_projfolder.ColumnClick += listView_projfolder_ColumnClick;
@@ -415,7 +435,10 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 items.Add(it);
                 if (it.Selected) { selected.Add(it); }
             }
+            string before = items.Count > 0 ? items[0].Text : "";
             items.Sort((p, q) => sorter.Compare(p, q));
+            Log.Info("Dateiliste sortiert: Spalte " + sorter.Column + ", aufsteigend=" + sorter.Ascending
+                + ", " + items.Count + " Einträge, erster Eintrag vorher '" + before + "', nachher '" + (items.Count > 0 ? items[0].Text : "") + "'");
             listView_projfolder.BeginUpdate();
             try
             {
@@ -457,6 +480,47 @@ namespace mySQL_Projektverwaltung.Tab_Project
             finally
             {
                 internalDrag = false;
+            }
+        }
+
+        private void OpenFolderInExplorer()
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                MessageBox.Show(this, "Es gibt noch keinen Projektordner. Das Hineinziehen von Dateien legt ihn an.", "Ordner öffnen", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try { Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true }); }
+            catch (Exception ex) { Log.ShowError(ex); }
+        }
+
+        /// <summary>Anderen Projektordner wählen und in der Datenbank speichern.</summary>
+        private void ChangeProjectFolder()
+        {
+            if (projID == 0) { return; }
+            using (var dlg = new FolderBrowserDialog())
+            {
+                string start = ResolveFolder(folderprev);
+                dlg.InitialDirectory = !string.IsNullOrEmpty(start) && Directory.Exists(start) ? start
+                    : (Directory.Exists(Settings.Instance.ProjFolder.MainFolder) ? Settings.Instance.ProjFolder.MainFolder : @"C:\");
+                dlg.Description = "Projektordner wählen";
+                dlg.UseDescriptionForTitle = true;
+                if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
+                try
+                {
+                    DbConnParam.DbConn.Instance.DbAddCmd("UPDATE proj SET folder=@folder WHERE projID=@projID");
+                    DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@folder", dlg.SelectedPath);
+                    DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                    folderprev = dlg.SelectedPath;
+                    FolderCreated = true;
+                    Status.Set("Projektordner gespeichert");
+                    ShowFolder(folderprev);
+                }
+                catch (Exception ex)
+                {
+                    Log.ShowError(ex);
+                }
             }
         }
 
@@ -625,28 +689,6 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 return i.SubItems.Count > 2 && i.SubItems[2].Tag is long l ? l : 0L;
             }
         }
-
-        private void button_LargeIcon_Click(object sender, EventArgs e)
-        {
-            listView_projfolder.View = View.LargeIcon;
-        }
-
-        private void button_Details_Click(object sender, EventArgs e)
-        {
-            listView_projfolder.View = View.Details;
-        }
-
-        private void button_SmallItem_Click(object sender, EventArgs e)
-        {
-            listView_projfolder.View = View.SmallIcon;
-        }
-
-        private void button_Tile_Click(object sender, EventArgs e)
-        {
-            listView_projfolder.View = View.Tile;
-        }
-
-
 
         private bool copying; // verhindert ein zweites Drop, solange noch kopiert wird
 

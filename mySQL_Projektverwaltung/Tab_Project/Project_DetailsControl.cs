@@ -18,19 +18,24 @@ namespace mySQL_Projektverwaltung.Tab_Project
 {
     public partial class Project_DetailsControl : UserControl
     {
-        private float defaultFontSize;
+        private Font defaultFont;
+        private bool toolbarBusy; // verhindert Rückkopplung, solange die Leiste selbst Änderungen macht
+        private ToolStripButton btBold, btItalic, btUnderline, btColor;
+        private ToolStripComboBox cbSize;
 
         public Project_DetailsControl()
         {
             InitializeComponent();
-            defaultFontSize = richTextBox1.Font.Size;
+            defaultFont = (Font)richTextBox1.Font.Clone();
             richTextBox1.HideSelection = false; // Markierung bleibt sichtbar, wenn man auf einen Knopf klickt
             InitFormatToolbar();
+            richTextBox1.SelectionChanged += (s, e) => UpdateToolbarState();
         }
 
         /// <summary>
-        /// Kleine Werkzeugleiste über dem Textfeld, um Formatierungen (fett, kursiv, unterstrichen, Schriftgröße)
-        /// wieder zu entfernen. Gilt für die Markierung; ohne Markierung für den gesamten Text.
+        /// Einfache Formatierungsleiste über dem Textfeld: Fett, Kursiv, Unterstrichen, Schriftgröße, Textfarbe
+        /// und ein Knopf, der alle Formatierungen entfernt. Mit Markierung wirken die Knöpfe auf die Markierung,
+        /// ohne Markierung auf den weiter getippten Text (nur "Formatierung entfernen" dann auf den gesamten Text).
         /// </summary>
         private void InitFormatToolbar()
         {
@@ -40,85 +45,140 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 GripStyle = ToolStripGripStyle.Hidden,
                 RenderMode = ToolStripRenderMode.System
             };
-            bar.Items.Add(MakeFormatButton("Fett entfernen", "F", FontStyle.Bold,
-                "Fett entfernen (Markierung, sonst gesamter Text)", (s, e) => RemoveStyle(FontStyle.Bold)));
-            bar.Items.Add(MakeFormatButton("Kursiv entfernen", "K", FontStyle.Italic,
-                "Kursiv entfernen (Markierung, sonst gesamter Text)", (s, e) => RemoveStyle(FontStyle.Italic)));
-            bar.Items.Add(MakeFormatButton("Unterstrichen entfernen", "U", FontStyle.Underline,
-                "Unterstreichung entfernen (Markierung, sonst gesamter Text)", (s, e) => RemoveStyle(FontStyle.Underline)));
-            bar.Items.Add(new ToolStripSeparator());
+            Font baseFont = SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont;
 
-            var size = new ToolStripButton("Standardschriftgröße")
+            btBold = new ToolStripButton("F") { ToolTipText = "Fett (Strg+B)", DisplayStyle = ToolStripItemDisplayStyle.Text, Font = new Font(baseFont, FontStyle.Bold) };
+            btBold.Click += (s, e) => ToggleStyle(FontStyle.Bold);
+            btItalic = new ToolStripButton("K") { ToolTipText = "Kursiv (Strg+I)", DisplayStyle = ToolStripItemDisplayStyle.Text, Font = new Font(baseFont, FontStyle.Italic) };
+            btItalic.Click += (s, e) => ToggleStyle(FontStyle.Italic);
+            btUnderline = new ToolStripButton("U") { ToolTipText = "Unterstrichen (Strg+U)", DisplayStyle = ToolStripItemDisplayStyle.Text, Font = new Font(baseFont, FontStyle.Underline) };
+            btUnderline.Click += (s, e) => ToggleStyle(FontStyle.Underline);
+
+            cbSize = new ToolStripComboBox { ToolTipText = "Schriftgröße", AutoSize = false, Width = 50 };
+            foreach (string sz in new[] { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36" }) { cbSize.Items.Add(sz); }
+            cbSize.SelectedIndexChanged += (s, e) => ApplySizeFromBox();
+            cbSize.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ApplySizeFromBox(); } };
+
+            btColor = new ToolStripButton("A") { ToolTipText = "Textfarbe wählen", DisplayStyle = ToolStripItemDisplayStyle.Text, Font = new Font(baseFont, FontStyle.Bold) };
+            btColor.Click += (s, e) => ChooseColor();
+
+            var clear = new ToolStripButton("Formatierung entfernen")
             {
-                ToolTipText = "Schriftgröße auf Standard zurücksetzen (Markierung, sonst gesamter Text)",
+                ToolTipText = "Entfernt Fett, Kursiv, Unterstrichen, Farbe und Schriftgröße (Markierung, sonst gesamter Text)",
                 DisplayStyle = ToolStripItemDisplayStyle.Text
             };
-            size.Click += (s, e) => ResetFontSize();
-            bar.Items.Add(size);
+            clear.Click += (s, e) => ClearFormatting();
 
-            var all = new ToolStripButton("Alles zurücksetzen")
-            {
-                ToolTipText = "Fett, Kursiv, Unterstrichen, Durchgestrichen und Schriftgröße entfernen (Markierung, sonst gesamter Text)",
-                DisplayStyle = ToolStripItemDisplayStyle.Text
-            };
-            all.Click += (s, e) => ResetAllFormatting();
-            bar.Items.Add(all);
-
+            bar.Items.AddRange(new ToolStripItem[] { btBold, btItalic, btUnderline, new ToolStripSeparator(), cbSize, btColor, new ToolStripSeparator(), clear });
             Controls.Add(bar);
             // Direkt über dem Textfeld, aber unter den beiden Kopfzeilen einsortieren.
             Controls.SetChildIndex(bar, Controls.GetChildIndex(richTextBox1) + 1);
         }
 
-        private static ToolStripButton MakeFormatButton(string text, string letter, FontStyle style, string tooltip, EventHandler onClick)
+        private void UpdateToolbarState()
         {
-            var btn = new ToolStripButton(letter)
+            if (toolbarBusy) { return; }
+            toolbarBusy = true;
+            try
             {
-                ToolTipText = tooltip,
-                AccessibleName = text,
-                DisplayStyle = ToolStripItemDisplayStyle.Text
-            };
-            // Der Buchstabe wird im jeweiligen Stil dargestellt (F fett, K kursiv, U unterstrichen).
-            btn.Font = new Font(SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont, style);
-            btn.Click += onClick;
-            return btn;
+                Font f = richTextBox1.SelectionFont; // null bei gemischter Markierung
+                btBold.Checked = f != null && f.Style.HasFlag(FontStyle.Bold);
+                btItalic.Checked = f != null && f.Style.HasFlag(FontStyle.Italic);
+                btUnderline.Checked = f != null && f.Style.HasFlag(FontStyle.Underline);
+                cbSize.Text = f != null ? Math.Round(f.Size).ToString() : "";
+                Color c = richTextBox1.SelectionColor;
+                btColor.ForeColor = c.IsEmpty ? richTextBox1.ForeColor : c;
+                f?.Dispose();
+            }
+            catch (Exception) { /* nur Anzeige */ }
+            finally { toolbarBusy = false; }
         }
 
-        private void RemoveStyle(FontStyle style)
+        private void ToggleStyle(FontStyle style)
         {
-            ModifyFonts(f => f.Style.HasFlag(style) ? new Font(f, f.Style & ~style) : null);
-        }
-
-        private void ResetFontSize()
-        {
-            ModifyFonts(f => Math.Abs(f.Size - defaultFontSize) > 0.01f ? new Font(f.FontFamily, defaultFontSize, f.Style) : null);
-        }
-
-        private void ResetAllFormatting()
-        {
-            const FontStyle remove = FontStyle.Bold | FontStyle.Italic | FontStyle.Underline | FontStyle.Strikeout;
+            Font cur = richTextBox1.SelectionFont;
+            bool add = cur == null || !cur.Style.HasFlag(style);
+            cur?.Dispose();
             ModifyFonts(f =>
             {
-                FontStyle style = f.Style & ~remove;
-                if (style == f.Style && Math.Abs(f.Size - defaultFontSize) <= 0.01f) { return null; }
-                return new Font(f.FontFamily, defaultFontSize, style);
+                bool has = f.Style.HasFlag(style);
+                if (add == has) { return null; }
+                return new Font(f, add ? f.Style | style : f.Style & ~style);
             });
         }
 
+        private void ApplySizeFromBox()
+        {
+            if (toolbarBusy) { return; }
+            if (!float.TryParse(cbSize.Text, out float size) || size < 4 || size > 96) { return; }
+            ModifyFonts(f => Math.Abs(f.Size - size) > 0.01f ? new Font(f.FontFamily, size, f.Style) : null);
+        }
+
+        private void ChooseColor()
+        {
+            using (var dlg = new ColorDialog { FullOpen = true })
+            {
+                Color current = richTextBox1.SelectionColor;
+                if (!current.IsEmpty) { dlg.Color = current; }
+                if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
+                richTextBox1.SelectionColor = dlg.Color;
+            }
+            richTextBox1.Focus();
+            if (richTextBox1.SelectionLength > 0) { OnSaveStateChanged(); }
+            UpdateToolbarState();
+        }
+
+        /// <summary>Setzt Schriftart, -größe, -stil und -farbe der Markierung (ohne Markierung: des gesamten Textes) auf den Standard.</summary>
+        private void ClearFormatting()
+        {
+            RichTextBox rtb = richTextBox1;
+            int origStart = rtb.SelectionStart, origLength = rtb.SelectionLength;
+            if (rtb.TextLength == 0) { return; }
+            toolbarBusy = true;
+            SetRedraw(rtb, false);
+            try
+            {
+                if (origLength == 0) { rtb.SelectAll(); }
+                rtb.SelectionFont = defaultFont;
+                rtb.SelectionColor = rtb.ForeColor;
+                rtb.SelectionCharOffset = 0;
+            }
+            finally
+            {
+                rtb.Select(origStart, origLength);
+                SetRedraw(rtb, true);
+                rtb.Invalidate();
+                toolbarBusy = false;
+            }
+            rtb.Focus();
+            OnSaveStateChanged();
+            UpdateToolbarState();
+        }
+
         /// <summary>
-        /// Wendet <paramref name="transform"/> auf jeden Schriftabschnitt der Markierung an (ohne Markierung: auf den
-        /// gesamten Text). Die Funktion liefert eine neue Schrift oder null, wenn nichts zu ändern ist.
+        /// Wendet <paramref name="transform"/> auf jeden Schriftabschnitt der Markierung an. Ohne Markierung
+        /// wirkt die Änderung auf den weiter getippten Text. Die Funktion liefert eine neue Schrift oder null,
+        /// wenn nichts zu ändern ist.
         /// </summary>
         private void ModifyFonts(Func<Font, Font> transform)
         {
             RichTextBox rtb = richTextBox1;
             int origStart = rtb.SelectionStart;
             int origLength = rtb.SelectionLength;
-            bool wholeText = origLength == 0;
-            int start = wholeText ? 0 : origStart;
-            int end = wholeText ? rtb.TextLength : origStart + origLength;
-            if (end <= start) { return; }
 
+            if (origLength == 0)
+            {
+                Font cur = rtb.SelectionFont ?? rtb.Font;
+                Font neu = transform(cur);
+                if (neu != null) { rtb.SelectionFont = neu; neu.Dispose(); }
+                rtb.Focus();
+                UpdateToolbarState();
+                return;
+            }
+
+            int start = origStart, end = origStart + origLength;
             bool changed = false;
+            toolbarBusy = true;
             rtb.SuspendLayout();
             SetRedraw(rtb, false);
             try
@@ -166,9 +226,11 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 SetRedraw(rtb, true);
                 rtb.ResumeLayout();
                 rtb.Invalidate();
+                toolbarBusy = false;
             }
             rtb.Focus();
             if (changed) { OnSaveStateChanged(); }
+            UpdateToolbarState();
         }
 
         private const int WM_SETREDRAW = 0x000B;

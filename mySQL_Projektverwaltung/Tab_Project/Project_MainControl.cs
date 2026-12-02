@@ -51,7 +51,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
             ReadDataProj(projID);
         }
-        bool completed;
+        ProjectStatus status = ProjectStatus.Open;
         private void ReadDataProj(double projID)
         {
             //cmd.CommandText = @"INSERT INTO projTime (date, description, time_h, ProjID, LSID, AGID) VALUES (@date, @description, @time_h, @projID, 1, 1)";
@@ -71,14 +71,14 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 tb_email.Text = dtProj.Rows[0][6].ToString();
                 tb_shortdesc.Text = dtProj.Rows[0][7].ToString();
                 string textlong = dtProj.Rows[0][8].ToString(); //-ext. Load
-                string completed_str = dtProj.Rows[0][9].ToString();
+                ProjectStatus loadedStatus = ProjectStatusInfo.FromDb(dtProj.Rows[0][9]);
                 //string folder = dtProj.Rows[0][10].ToString(); //-ext. Load, not yet implemented
 
                 /* -- Prepare UI -- */
 
                 /*------ Set Completed-Button ------*/
-                if (completed_str == "1") { completed = true; } else { completed = false; };
-                bt_completed_change(completed);
+                status = loadedStatus;
+                bt_completed_change(status);
 
                 /*------ Set Date ------*/
                 mtb_date.Text = iso8601ToDate(projDate);//dtProj.Rows[0][1].ToString();
@@ -182,7 +182,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 DbConnParam.DbConn.Instance.CmdAddParam("@tel", tb_tel.Text.ToString());
                 DbConnParam.DbConn.Instance.CmdAddParam("@desc_long", desc_long);
                 DbConnParam.DbConn.Instance.CmdAddParam("@desc_short", tb_shortdesc.Text.ToString());
-                DbConnParam.DbConn.Instance.CmdAddParam("@completed", completed);
+                DbConnParam.DbConn.Instance.CmdAddParam("@completed", ProjectStatusInfo.ToDb(status));
 
                 // Beide UPDATEs gehören zusammen: Schlägt der zweite fehl, wird auch der erste zurückgenommen.
                 int i;
@@ -286,8 +286,8 @@ namespace mySQL_Projektverwaltung.Tab_Project
             {
                 bt_proj_save.Enabled = true;
             }
-            completed = !completed;
-            bt_completed_change(completed);
+            status = ProjectStatusInfo.Next(status);
+            bt_completed_change(status);
         }
 
         private void cb_AG_Refill(string projDate, string LSID)//Refill Function used by my other functions
@@ -321,21 +321,26 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 MessageBox.Show(e.Message);
             }
         }
-        private void bt_completed_change(bool completed)
+        private void bt_completed_change(ProjectStatus newStatus)
         {
-            if (completed == true)
+            switch (newStatus)
             {
-                bt_completed.BackColor = System.Drawing.Color.Green;
-                bt_completed.ForeColor = System.Drawing.Color.Black;
-                bt_completed.Text = "Completed";
+                case ProjectStatus.Completed:
+                    bt_completed.BackColor = System.Drawing.Color.Green;
+                    bt_completed.ForeColor = System.Drawing.Color.Black;
+                    bt_completed.Text = "Completed";
+                    break;
+                case ProjectStatus.Paused:
+                    bt_completed.BackColor = System.Drawing.Color.Orange;
+                    bt_completed.ForeColor = System.Drawing.Color.Black;
+                    bt_completed.Text = "Paused (may return)";
+                    break;
+                default:
+                    bt_completed.BackColor = System.Drawing.Color.Red;
+                    bt_completed.ForeColor = System.Drawing.Color.White;
+                    bt_completed.Text = "Project Uncompleted";
+                    break;
             }
-            else
-            {
-                bt_completed.BackColor = System.Drawing.Color.Red;
-                bt_completed.ForeColor = System.Drawing.Color.White;
-                bt_completed.Text = "Project Uncompleted";
-            }
-
         }
 
         private string dateToIso8601(string Datestring)

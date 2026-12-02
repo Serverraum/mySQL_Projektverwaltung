@@ -87,11 +87,16 @@ namespace mySQL_Projektverwaltung
 
                 int projId = Convert.ToInt32(row["ProjID"]);
                 string projectName = row["desc_short"].ToString();
-                bool finished = Convert.ToBoolean(row["completed"]);
+                ProjectStatus projectStatus = ProjectStatusInfo.FromDb(row["completed"]);
 
                 TreeNode projectNode = new TreeNode(projectName);
                 projectNode.Tag = projId;
-                projectNode.ForeColor = finished ? Color.Green : Color.Red;
+                switch (projectStatus)
+                {
+                    case ProjectStatus.Completed: projectNode.ForeColor = Color.Green; break;
+                    case ProjectStatus.Paused: projectNode.ForeColor = Color.DarkOrange; break;
+                    default: projectNode.ForeColor = Color.Red; break;
+                }
 
                 yearNode.Nodes.Add(projectNode);
             }

@@ -120,12 +120,40 @@ namespace mySQL_Projektverwaltung
 
             debugstr =  debugstr + "\r\n" + regextext;
 
+            // Das Ergebnis wird als Ordnername auf der Platte verwendet: ungültige Zeichen und "..", absolute Pfade usw. entfernen.
+            regextext = SanitizeFolderName(regextext);
+            if (string.IsNullOrEmpty(regextext)) { regextext = projID.ToString(); }
+
             switch (debug)
             {
                 case false: return regextext;
                 case true: return debugstr;
             }
         }
+        /// <summary>
+        /// Macht aus dem Muster einen sicheren relativen Ordnernamen: Ungültige Zeichen (z.B. : * ? " &lt; &gt; |) werden zu '_',
+        /// '\\' und '/' bleiben als Trennzeichen für Unterordner erhalten, leere Teile sowie "." und ".." werden entfernt,
+        /// damit das Ergebnis nie aus dem Hauptordner herausführt.
+        /// </summary>
+        public static string SanitizeFolderName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) { return name; }
+            char[] invalid = Path.GetInvalidFileNameChars();
+            List<string> clean = new List<string>();
+            foreach (string part in name.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                char[] chars = part.ToCharArray();
+                for (int k = 0; k < chars.Length; k++)
+                {
+                    if (Array.IndexOf(invalid, chars[k]) >= 0) { chars[k] = '_'; }
+                }
+                // Windows entfernt Punkte/Leerzeichen am Ende stillschweigend; ".." wird dadurch zu "" und fällt weg.
+                string cleaned = new string(chars).Trim().TrimEnd('.', ' ');
+                if (cleaned.Length > 0) { clean.Add(cleaned); }
+            }
+            return string.Join(Path.DirectorySeparatorChar.ToString(), clean);
+        }
+
         public string ReplaceFirst(string text, string search, string replace)
         {
             int pos = text.IndexOf(search);

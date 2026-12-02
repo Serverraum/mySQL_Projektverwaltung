@@ -42,7 +42,18 @@ namespace mySQL_Projektverwaltung
         protected internal string mySQL_PWD; //Password
         [JsonInclude]
         protected internal string mySQL_UID; //Username
-        protected internal string configFilePath = "configdatabase.json"; //______________________________CONFIGSTRING!!!
+        /// <summary>
+        /// Speicherort der Konfiguration (enthält u.a. das MySQL-Passwort): %APPDATA%\mySQL_Projektverwaltung\configdatabase.json.
+        /// Bewusst nicht im Programm- oder Projektordner, damit die Datei nicht versehentlich eingecheckt oder beim Build überschrieben wird.
+        /// </summary>
+        internal static string DefaultConfigPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "mySQL_Projektverwaltung", "configdatabase.json");
+            }
+        }
+        protected internal string configFilePath = DefaultConfigPath; //______________________________CONFIGSTRING!!!
 
         public class MySQLParam
         {
@@ -153,6 +164,7 @@ namespace mySQL_Projektverwaltung
                 {
 
                     //DbConnParam dbConnParam = new DbConnParam();
+                    EnsureConfigLocation(Settings.Instance.DbConnParam.configFilePath);
                     string json = File.ReadAllText(path: Settings.Instance.DbConnParam.configFilePath);
                     Settings settings = JsonSerializer.Deserialize<Settings>(json);
                     /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
@@ -200,7 +212,35 @@ namespace mySQL_Projektverwaltung
                 JsonSerializerOptions jsonSerializerOptions = new JsonSerializerOptions();
                 jsonSerializerOptions.WriteIndented = true;
                 string defaultConfigJson = JsonSerializer.Serialize(Settings.Instance, jsonSerializerOptions);
+                string configDir = Path.GetDirectoryName(Settings.Instance.DbConnParam.configFilePath);
+                if (!string.IsNullOrEmpty(configDir)) { Directory.CreateDirectory(configDir); }
                 File.WriteAllText(Settings.Instance.DbConnParam.configFilePath, defaultConfigJson);
+            }
+
+            /// <summary>
+            /// Legt den Config-Ordner an. Gibt es dort noch keine Datei, wird eine bisherige Config
+            /// (Arbeitsverzeichnis bzw. neben der .exe) einmalig übernommen, damit bestehende Einstellungen nicht verloren gehen.
+            /// Die alte Datei bleibt unverändert liegen.
+            /// </summary>
+            private static void EnsureConfigLocation(string path)
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); }
+                if (File.Exists(path)) { return; }
+
+                string[] legacyCandidates = new string[]
+                {
+                    Path.Combine(Environment.CurrentDirectory, "configdatabase.json"),
+                    Path.Combine(AppContext.BaseDirectory, "configdatabase.json")
+                };
+                foreach (string legacy in legacyCandidates)
+                {
+                    if (File.Exists(legacy))
+                    {
+                        File.Copy(legacy, path);
+                        return;
+                    }
+                }
             }
 
             /// <summary>

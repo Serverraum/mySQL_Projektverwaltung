@@ -365,3 +365,7 @@ FodyWeavers.xsd
 /mySQL_Projektverwaltung/Resources/LMU_Logo_RGB_InvertiertGruen.png
 /mySQL_Projektverwaltung/Resources/LMU_Logo_RGB_InvertiertSchwarz.png
 /mySQL_Projektverwaltung/Resources/LMU_Logo_RGB_InvertiertWeiss.png
+
+# Lokale DB-Konfiguration (kann Zugangsdaten enthalten). Vorlage: configdatabase.example.json
+# Die App speichert die Config unter %APPDATA%\mySQL_Projektverwaltung\.
+/mySQL_Projektverwaltung/configdatabase.json

@@ -1,0 +1,19 @@
+{
+  "DbConnParam": {
+    "SQLiteAddr": null,
+    "DbType": 0,
+    "mySQL_Addr": null,
+    "mySQL_Dat": null,
+    "mySQL_PWD": null,
+    "mySQL_UID": null
+  },
+  "MainSlider": {
+    "Slider1": 50,
+    "Slider2": 50,
+    "Slider3": 50
+  },
+  "ProjFolder": {
+    "MainFolder": "C:\\",
+    "ProjRegex": "Projekt"
+  }
+}

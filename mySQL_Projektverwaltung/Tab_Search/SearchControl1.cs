@@ -16,14 +16,31 @@ namespace mySQL_Projektverwaltung.Tab_Search
 {
     public partial class SearchControl1 : UserControl
     {
+        // Die Suche startet erst, wenn kurz nicht mehr getippt wurde (nicht bei jedem Tastendruck).
+        private readonly System.Windows.Forms.Timer searchTimer = new System.Windows.Forms.Timer();
+        private bool dateWarningShown = false;
+
         public SearchControl1()
         {
             InitializeComponent();
+            searchTimer.Interval = 300;
+            searchTimer.Tick += (s, e) => { searchTimer.Stop(); SearchLoad(); };
+            this.Disposed += (s, e) => searchTimer.Dispose();
         }
 
         private void textBox1_TextChanged(object sender, EventArgs e)
         {
-            SearchLoad();
+            searchTimer.Stop();
+            searchTimer.Start();
+        }
+
+        /// <summary>
+        /// Macht die LIKE-Platzhalter % und _ in der Eingabe unschädlich (Escape-Zeichen ist '!'),
+        /// damit z.B. "50%" nach genau diesem Text sucht.
+        /// </summary>
+        private static string EscapeLike(string text)
+        {
+            return text.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
         }
 
         private void SearchLoad()
@@ -31,23 +48,24 @@ namespace mySQL_Projektverwaltung.Tab_Search
             try
             {
                 dataGridView1.DataSource = null;
-                //Generierung des Suchstrings
-                string sql = "SELECT * FROM proj"; //"WHERE desc_short LIKE '%" + textBox1.Text + "%' OR desc_long LIKE '%" + textBox1.Text + "%'";
-                bool first = false;
-                if (cb_AG.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "AGID IN ( SELECT AGID from ag WHERE AG LIKE '%" + textBox1.Text + "%')"; };
-                if (cb_desc_long.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "desc_long LIKE '%" + textBox1.Text + "%'"; };
-                if (cb_desc_short.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "desc_short LIKE '%" + textBox1.Text + "%'"; };
-                if (cb_LS.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "LSID IN ( SELECT LSID from ls WHERE LS LIKE '%" + textBox1.Text + "%')"; };
-                if (cb_name.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "name LIKE '%" + textBox1.Text + "%'"; };
-                if (cb_projID.Checked == true) { if (first == false) { sql += " WHERE "; first = true; } else { sql += " OR "; }; sql += "projID LIKE '%" + textBox1.Text + "%'"; };
+                //Generierung des Suchstrings.
+                //Die Eingabe wird nie in den SQL-Text eingesetzt, sondern als Parameter @q übergeben (kein SQL-Injection, Hochkommas in der Suche sind kein Fehler mehr).
+                List<string> conditions = new List<string>();
+                if (cb_AG.Checked == true) { conditions.Add("AGID IN ( SELECT AGID from ag WHERE AG LIKE @q ESCAPE '!')"); }
+                if (cb_desc_long.Checked == true) { conditions.Add("desc_long LIKE @q ESCAPE '!'"); }
+                if (cb_desc_short.Checked == true) { conditions.Add("desc_short LIKE @q ESCAPE '!'"); }
+                if (cb_LS.Checked == true) { conditions.Add("LSID IN ( SELECT LSID from ls WHERE LS LIKE @q ESCAPE '!')"); }
+                if (cb_name.Checked == true) { conditions.Add("name LIKE @q ESCAPE '!'"); }
+                if (cb_projID.Checked == true) { conditions.Add("projID LIKE @q ESCAPE '!'"); }
 
-
-
-
-
+                string sql = "SELECT * FROM proj";
+                if (conditions.Count > 0) { sql += " WHERE " + string.Join(" OR ", conditions); }
 
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                if (conditions.Count > 0) { DbConnParam.DbConn.Instance.CmdAddParam("@q", "%" + EscapeLike(textBox1.Text) + "%"); }
                 DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+                int badDateCount = 0;
+                string firstBadDate = null;
 
                 // Konvertiere das Datum in der ersten Spalte in das ShortDateString-Format
                 foreach (DataRow row in dt.Rows)
@@ -79,11 +97,16 @@ namespace mySQL_Projektverwaltung.Tab_Search
                     }
                     else
                     {
-                        MessageBox.Show("Date wrong: '" + row[1].ToString() + "' not in Format of dd.mm.yy");
-
-                        // Handle den Fall, wenn das Parsen fehlschlägt
-                        // Zum Beispiel: Fehlerbehandlung oder anderes Verhalten
+                        // Nicht pro Zeile eine MessageBox (bei vielen Treffern unbedienbar), sondern sammeln.
+                        badDateCount++;
+                        if (firstBadDate == null) { firstBadDate = row[1].ToString(); }
                     }
+                }
+
+                if (badDateCount > 0 && !dateWarningShown)
+                {
+                    dateWarningShown = true; // pro geöffneter Suche nur einmal melden
+                    MessageBox.Show("Date wrong: " + badDateCount + " entries not in Format of dd.mm.yy, e.g. '" + firstBadDate + "'");
                 }
 
 

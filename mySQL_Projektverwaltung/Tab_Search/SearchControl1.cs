@@ -20,6 +20,13 @@ namespace mySQL_Projektverwaltung.Tab_Search
         private readonly System.Windows.Forms.Timer searchTimer = new System.Windows.Forms.Timer();
         private bool dateWarningShown = false;
 
+        /// <summary>Setzt den Fokus ins Suchfeld und markiert den bisherigen Suchtext (für Strg+F).</summary>
+        public void FocusSearchBox()
+        {
+            textBox1.Focus();
+            textBox1.SelectAll();
+        }
+
         public SearchControl1()
         {
             InitializeComponent();

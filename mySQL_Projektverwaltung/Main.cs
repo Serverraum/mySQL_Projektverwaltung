@@ -61,6 +61,13 @@ namespace mySQL_Projektverwaltung
                 project_MainControl1.TrySave();
                 return true;
             }
+            if (keyData == (Keys.Control | Keys.F))
+            {
+                // Strg+F: zum Tab "Suche" wechseln und direkt ins Suchfeld springen
+                tabControl1.SelectedTab = Search;
+                searchControl11.FocusSearchBox();
+                return true;
+            }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 

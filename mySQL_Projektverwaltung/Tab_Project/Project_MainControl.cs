@@ -63,6 +63,8 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
                 dtProj = DbConnParam.DbConn.Instance.DbGetDataTable();
                 if (dtProj.Rows.Count == 0) { Status.Set("Projekt " + projID + " nicht gefunden"); return; }
+                // Zeitstempel merken, um beim Speichern zwischenzeitliche Änderungen anderer zu erkennen
+                loadedDateChanged = dtProj.Columns.Contains("datechanged") ? dtProj.Rows[0]["datechanged"] : null;
                 string projDate = dtProj.Rows[0][1].ToString();
                 string projLSID = dtProj.Rows[0][2].ToString();
                 string projAGID = dtProj.Rows[0][3].ToString();
@@ -112,6 +114,40 @@ namespace mySQL_Projektverwaltung.Tab_Project
             }
         }
 
+        private object loadedDateChanged; // proj.datechanged zum Zeitpunkt des Ladens (von MySQL automatisch gepflegt)
+
+        /// <summary>
+        /// Vergleicht den beim Laden gemerkten Zeitstempel "datechanged" mit dem aktuellen Wert in der Datenbank.
+        /// Weicht er ab, wurde das Projekt inzwischen von jemand anderem gespeichert: der Benutzer entscheidet,
+        /// ob er dessen Änderungen überschreiben will.
+        /// </summary>
+        private bool ConfirmNoConflict()
+        {
+            if (loadedDateChanged == null || loadedDateChanged == DBNull.Value) { return true; }
+
+            DbConnParam.DbConn.Instance.DbAddCmd("SELECT datechanged FROM proj WHERE ProjID = @id");
+            DbConnParam.DbConn.Instance.CmdAddParam("@id", projID);
+            object current = DbConnParam.DbConn.Instance.DbScalar();
+
+            if (current == null)
+            {
+                MessageBox.Show("Dieses Projekt existiert nicht mehr in der Datenbank (wurde es gelöscht?). Es wird nicht gespeichert.",
+                    "Speichern", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            string loaded = Convert.ToString(loadedDateChanged, System.Globalization.CultureInfo.InvariantCulture);
+            string now = Convert.ToString(current, System.Globalization.CultureInfo.InvariantCulture);
+            if (loaded == now) { return true; }
+
+            DialogResult answer = MessageBox.Show(
+                "Dieses Projekt wurde seit dem Laden von jemand anderem geändert (zuletzt am " + now + ").\r\n\r\n" +
+                "Trotzdem speichern und diese Änderungen überschreiben?\r\n" +
+                "(Bei \"Nein\" bleiben deine Eingaben stehen; lade das Projekt neu, um den aktuellen Stand zu sehen.)",
+                "Projekt wurde geändert", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            return answer == DialogResult.Yes;
+        }
+
         /// <summary>Speichern per Tastenkürzel (Strg+S): wie ein Klick auf den Speichern-Knopf, aber nur wenn es etwas zu speichern gibt.</summary>
         public bool TrySave()
         {
@@ -156,6 +192,13 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 string LSID = ComboItem.SelectedId(cb_LS, "einen Lehrstuhl");
                 string AGID = ComboItem.SelectedId(cb_AG, "eine Arbeitsgruppe");
                 string sql;
+
+                /*------ Hat jemand anderes das Projekt inzwischen geändert? ------*/
+                if (!ConfirmNoConflict())
+                {
+                    bt_proj_save.Enabled = true;
+                    return;
+                }
 
                 /*------ Prepare Commit ------*/
                 sql = @"UPDATE proj set date=@date, LSID=@LSID, AGID=@AGID, name=@name, email=@email, tel=@tel, desc_short=@desc_short, desc_long=@desc_long, completed=@completed WHERE ProjID= @id";

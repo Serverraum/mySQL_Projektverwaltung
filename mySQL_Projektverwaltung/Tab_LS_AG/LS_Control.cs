@@ -193,18 +193,25 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
         private void bt_saveLS_Click(object sender, EventArgs e)
         {
             if (newLS == true){
-                string sql = @"INSERT INTO ls (LS, datecreated, dateremoved,) VALUES (@LS, @datecreated, @dateremoved)";
+                string sql = @"INSERT INTO ls (LS, datecreated, dateremoved) VALUES (@LS, @datecreated, @dateremoved)";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@ls", tb_LS.Text);
-                string DateTimeString = DateTime.Now.ToString("s");
+                string DateTimeString = dtp_datecreated.Value.ToString("s");
                 DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
                 if (dtp_dateremoved.Value == DateTime.MinValue.AddYears(1752))
                 {
-                    DateTimeString = dtp_dateremoved.Value.ToString("s");
-                    DBNull dbNullValue = DBNull.Value;
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dbNullValue);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DBNull.Value);
+                }
+                else
+                {
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dtp_dateremoved.Value.ToString("s"));
                 }
                 int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                if (i == 1)
+                {
+                    // Sonst würde ein zweiter Klick auf "Speichern" denselben Eintrag nochmal anlegen.
+                    newLS = false;
+                }
             }
             else {
                 string sql = "UPDATE ls set LS=@ls, datecreated=@datecreated, dateremoved=@dateremoved WHERE LSID= @lsid";

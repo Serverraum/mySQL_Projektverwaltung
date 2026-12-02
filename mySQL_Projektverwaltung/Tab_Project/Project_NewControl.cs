@@ -24,9 +24,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             var result = form.ShowDialog();
             if (result == DialogResult.OK)
             {
-                string sql = "SELECT LAST_INSERT_ID()";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                int projID = Convert.ToInt16(DbConnParam.DbConn.Instance.DbScalar());
+                long projID = DbConnParam.DbConn.Instance.DbLastInsertId();
                 /*------ Reload projAuswahl-Windows ------*/
                 foreach (var item in Application.OpenForms)
                 {

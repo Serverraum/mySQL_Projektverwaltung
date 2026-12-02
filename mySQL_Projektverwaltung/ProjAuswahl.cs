@@ -87,7 +87,7 @@ namespace mySQL_Projektverwaltung
 
                 yearNode.Nodes.Add(projectNode);
             }
-            treeView1.Nodes[0].Expand();
+            if (treeView.Nodes.Count > 0) { treeView.Nodes[0].Expand(); }
         }
 
         private TreeNode FindOrCreateNode(TreeNodeCollection nodes, string key, string text, object tag)

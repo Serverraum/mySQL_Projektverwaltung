@@ -24,6 +24,10 @@ namespace mySQL_Projektverwaltung
         /*--------- http://www.csharphelper.com/howtos/howto_edit_picture_list.html ---------*/
         // The currently loaded pictures.
         private List<Bitmap> Pictures = new List<Bitmap>();
+        // Parallel zu Pictures: DB-ID jedes Bildes (-1 = unbekannt), damit es auch aus der DB gelöscht werden kann.
+        private List<long> PictureIds = new List<long>();
+        // Name der ID-Spalte (erste Spalte der Tabelle pictures), beim Laden aus der DB ermittelt.
+        private string pictureIdColumn = null;
         private const int PictureMargin = 8;
 
         // The index of the picture we clicked or
@@ -138,7 +142,7 @@ namespace mySQL_Projektverwaltung
         {
             // Assume we click after the final picture.
             bool clicked_on_picture = false;
-            ClickedIndex = Pictures.Count - pictureIndex;
+            ClickedIndex = Pictures.Count;
 
             // See if we clicked on or before a picture.
             int x = location.X + panPictures.HorizontalScroll.Value;
@@ -205,7 +209,7 @@ namespace mySQL_Projektverwaltung
                 {
                     //Bitmap bm = new Bitmap(Image.FromFile(files[0]));
                     //Pictures.Insert(ClickedIndex + i, bm);
-                    ClickedIndex = Pictures.Count - pictureIndex;
+                    ClickedIndex = Pictures.Count;
                     int i = 0;
                     foreach (string file in files)
                     {
@@ -269,7 +273,7 @@ namespace mySQL_Projektverwaltung
             {
                 if ((e.KeyCode == Keys.V && e.Control) && Clipboard.ContainsImage())
                 {
-                    ClickedIndex = Pictures.Count - pictureIndex;
+                    ClickedIndex = Pictures.Count;
 
                     Bitmap bm = new Bitmap(Clipboard.GetImage());
                     InsertPics(ClickedIndex, bm);
@@ -314,9 +318,7 @@ namespace mySQL_Projektverwaltung
             {
                 img.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
 
-                string lenght = stream.Length.ToString(); //_---------------------------------------------------------------------
                 if (stream.Length > 16777215) { throw new ArgumentOutOfRangeException("Picture-Size "+stream.Length.ToString() + " Bytes longer than 16777215 Bytes/15MiB"); }
-                MessageBox.Show(lenght + ", 16777215");
                 return stream.ToArray();
             }
         }
@@ -324,10 +326,8 @@ namespace mySQL_Projektverwaltung
 
         private void InsertPics(int index, Bitmap bm)
         {
-            Pictures.Insert(index, bm);
-            MessageBox.Show(projID.ToString() + ClickedIndex.ToString());
-
-            //Do Database-Stuff
+            // Zuerst in die DB: Das Bild erscheint nur dann in der Liste, wenn es auch gespeichert wurde
+            // (sonst wäre es nach dem nächsten Laden des Projekts einfach weg).
             try
             {
                 string sql = @"INSERT INTO pictures (projID, pic) VALUES (@projID, @pic)";
@@ -335,6 +335,13 @@ namespace mySQL_Projektverwaltung
                 DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
                 DbConnParam.DbConn.Instance.CmdAddParam("@pic", ImageToByte2(bm));
                 int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                if (i == 1)
+                {
+                    long newId = DbConnParam.DbConn.Instance.DbLastInsertId();
+                    index = Math.Max(0, Math.Min(index, Pictures.Count));
+                    Pictures.Insert(index, bm);
+                    PictureIds.Insert(index, newId > 0 ? newId : -1);
+                }
             }
             catch (ArgumentOutOfRangeException e)
             {
@@ -345,9 +352,36 @@ namespace mySQL_Projektverwaltung
         /*------ Remove Pics from DB and screen ------*/
         private void DeletePics(int index)
         {
-            Pictures.RemoveAt(ClickedIndex);
+            if (index < 0 || index >= Pictures.Count) { return; }
+
             //Do Database-Stuff
-            MessageBox.Show(projID.ToString() + ClickedIndex.ToString());
+            long id = PictureIds[index];
+            if (id >= 0 && !string.IsNullOrEmpty(pictureIdColumn))
+            {
+                try
+                {
+                    // Spaltenname stammt aus den DB-Metadaten (nicht aus Benutzereingaben); projID als zusätzliche Absicherung.
+                    string sql = "DELETE FROM pictures WHERE `" + pictureIdColumn + "` = @id AND projID = @projID";
+                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@id", id);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                    DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                }
+                catch (Exception e)
+                {
+                    // Nicht aus der Liste entfernen, wenn es in der DB bleibt - sonst taucht es beim nächsten Laden wieder auf.
+                    MessageBox.Show(e.Message);
+                    return;
+                }
+            }
+            else
+            {
+                MessageBox.Show("Das Bild konnte keiner Datenbank-ID zugeordnet werden und wird nur aus der Ansicht entfernt.");
+            }
+
+            Pictures.RemoveAt(index);
+            PictureIds.RemoveAt(index);
+            if (pictureIndex >= Pictures.Count) { pictureIndex = Math.Max(0, Pictures.Count - 1); }
         }
         /*------ Load Pics from DB on ProjChange ------*/
         public void ReLoad_Project_PictureList(long ProjID)
@@ -356,17 +390,23 @@ namespace mySQL_Projektverwaltung
             pictureIndex = 0;
             //On Load of Project, set local ProjID-Var and load Pics
             Pictures.Clear();
+            PictureIds.Clear();
             projID = ProjID;
-            string sql = "SELECT * FROM pictures WHERE projID=@projID ";
+            // ORDER BY 1: feste Reihenfolge nach der ersten Spalte (der ID), sonst ist sie von der DB nicht garantiert.
+            string sql = "SELECT * FROM pictures WHERE projID=@projID ORDER BY 1";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
             DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
             DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+            pictureIdColumn = dt.Columns.Count > 0 ? dt.Columns[0].ColumnName : null;
             int index = 0;
             foreach(DataRow dr in dt.Rows) {
                 MemoryStream stream = new MemoryStream((byte[])dr[2]);
                 //Stream str = (Stream)dr[2];
                 Bitmap bm = new Bitmap(stream);
                 Pictures.Insert(index, bm);
+                long id;
+                try { id = Convert.ToInt64(dr[0]); } catch (Exception) { id = -1; }
+                PictureIds.Insert(index, id);
                 index++;
             }
             ArrangePanel();

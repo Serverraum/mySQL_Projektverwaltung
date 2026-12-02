@@ -41,9 +41,9 @@ namespace mySQL_Projektverwaltung
             QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
             InitializeComponent();
             DbConnParam.DbConn.Instance.connLoadParam();
-            splitContainer_horiz_right.SplitterDistance = splitContainer_horiz_right.Size.Width * mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider1 / 100;
-            splitContainer_mid_horiz.SplitterDistance = splitContainer_mid_horiz.Size.Width * mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider2 / 100;
-            splitContainer_right_vert.SplitterDistance = splitContainer_right_vert.Size.Height * mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider3 / 100;
+            ApplySplitterPercent(splitContainer_horiz_right, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider1);
+            ApplySplitterPercent(splitContainer_mid_horiz, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider2);
+            ApplySplitterPercent(splitContainer_right_vert, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider3);
             project_PrintControl1.CreateDocumentProj += Project_PrintControl1_CreateDocumentProj;
             project_DetailsControl1.SaveStateChanged += ProjectSaveStateChanged;
             project_MainControl1.UpdateProj += UpdateProj;
@@ -51,6 +51,30 @@ namespace mySQL_Projektverwaltung
         }
 
 
+
+        /// <summary>
+        /// Setzt den Teiler eines SplitContainers anhand eines Prozentwerts (0-100).
+        /// Ungültige Werte aus der Config (z.B. 907) werden begrenzt, statt eine Exception beim Start auszulösen.
+        /// </summary>
+        private static void ApplySplitterPercent(SplitContainer sc, int percent)
+        {
+            int total = sc.Orientation == System.Windows.Forms.Orientation.Vertical ? sc.Width : sc.Height;
+            int min = sc.Panel1MinSize;
+            int max = total - sc.Panel2MinSize - sc.SplitterWidth;
+            if (total <= 0 || max < min) { return; } // Layout noch nicht berechnet / kein Platz: Designer-Wert behalten
+
+            percent = Math.Clamp(percent, 0, 100);
+            int distance = total * percent / 100;
+            sc.SplitterDistance = Math.Clamp(distance, min, max);
+        }
+
+        /// <summary>Aktuelle Teilerposition in Prozent, oder -1 wenn sie nicht sinnvoll bestimmbar ist.</summary>
+        private static int GetSplitterPercent(SplitContainer sc)
+        {
+            int total = sc.Orientation == System.Windows.Forms.Orientation.Vertical ? sc.Width : sc.Height;
+            if (total <= 0) { return -1; }
+            return Math.Clamp(sc.SplitterDistance * 100 / total, 0, 100);
+        }
 
         private void ProjectSaveStateChanged(object sender, EventArgs e)
         {
@@ -123,9 +147,16 @@ namespace mySQL_Projektverwaltung
         private void Main_FormClosed(object sender, FormClosedEventArgs e)
         {
 
-            mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider1 = splitContainer_horiz_right.SplitterDistance * 100 / splitContainer_horiz_right.Size.Width ;
-            mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider2 = splitContainer_mid_horiz.SplitterDistance * 100 / splitContainer_mid_horiz.Size.Width ;
-            mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider3 = splitContainer_right_vert.SplitterDistance * 100 / splitContainer_right_vert.Size.Height;
+            // Im minimierten Zustand (oder bei Größe 0) wären die Prozentwerte unbrauchbar bzw. es gäbe eine Division durch 0.
+            if (this.WindowState != FormWindowState.Minimized)
+            {
+                int p1 = GetSplitterPercent(splitContainer_horiz_right);
+                int p2 = GetSplitterPercent(splitContainer_mid_horiz);
+                int p3 = GetSplitterPercent(splitContainer_right_vert);
+                if (p1 >= 0) { mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider1 = p1; }
+                if (p2 >= 0) { mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider2 = p2; }
+                if (p3 >= 0) { mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider3 = p3; }
+            }
             DbConnParam.DbConn.Instance.connSaveParam();
             DbConnParam.DbConn.Instance.connClose();
         }
@@ -141,11 +172,11 @@ namespace mySQL_Projektverwaltung
     public class MainSlider
     {
         [JsonInclude]
-        public int Slider1 = 200;
+        public int Slider1 = 50;
         [JsonInclude]
-        public int Slider2 = 200;
+        public int Slider2 = 50;
         [JsonInclude]
-        public int Slider3 = 200;
+        public int Slider3 = 50;
     }
     public sealed partial class Settings
     {

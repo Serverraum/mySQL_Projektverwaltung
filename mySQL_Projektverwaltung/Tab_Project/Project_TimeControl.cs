@@ -144,9 +144,9 @@ namespace mySQL_Projektverwaltung
             {
                 try
                 {
-                    string sql = @"DELETE FROM projTime WHERE ID= $id ";
+                    string sql = @"DELETE FROM projTime WHERE ID= @id ";
                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                    DbConnParam.DbConn.Instance.CmdAddParam("$id", Convert.ToInt32(e.Row.Cells[0].Value));
+                    DbConnParam.DbConn.Instance.CmdAddParam("@id", Convert.ToInt32(e.Row.Cells[0].Value));
                     int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                     if (i == 1)
                     {

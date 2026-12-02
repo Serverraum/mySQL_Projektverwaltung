@@ -38,16 +38,16 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
                     dataGridView1.DataSource = null;
                     int year = (int)this.Tag;
                     int nextYear = year + 1;
-                    string tyear = year.ToString() + "-00-00T00:00:00";
-                    string tnextyear = nextYear.ToString() + "-00-00T00:00:00";
+                    string tyear = year.ToString("D4") + "-01-01T00:00:00";
+                    string tnextyear = nextYear.ToString("D4") + "-01-01T00:00:00";
 
 
                     string sql = @"     SELECT
                                             ls.LS, ag.AG, SUM(time_h) as GesamtStunden
                                         FROM
                                             projTime pt, ls, ag
-                                        WHERE pt.LSID = @LSID AND pt.`date` < @endDate AND pt.`date` > @startDate AND ls.LSID = pt.LSID AND ag.AGID = pt.AGID
-	                                    GROUP BY pt.LSID, pt.AGID";
+                                        WHERE pt.LSID = @LSID AND pt.`date` < @endDate AND pt.`date` >= @startDate AND ls.LSID = pt.LSID AND ag.AGID = pt.AGID
+	                                    GROUP BY pt.LSID, pt.AGID, ls.LS, ag.AG";
                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                     DbConnParam.DbConn.Instance.CmdAddParam("@LSID", this.Name);
                     DbConnParam.DbConn.Instance.CmdAddParam("@endDate", tnextyear);
@@ -93,15 +93,15 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
                 {
                     int year = (int)this.Tag;
                     int nextYear = year + 1;
-                    string tyear = year.ToString() + "-00-00T00:00:00";
-                    string tnextyear = nextYear.ToString() + "-00-00T00:00:00";
+                    string tyear = year.ToString("D4") + "-01-01T00:00:00";
+                    string tnextyear = nextYear.ToString("D4") + "-01-01T00:00:00";
 
                     string sql = @"     SELECT
                                             ls.LS, ag.AG, SUM(time_h) as GesamtStunden
                                         FROM
                                             projTime pt, ls, ag
-                                        WHERE pt.LSID = @LSID AND pt.`date` < @endDate AND pt.`date` > @startDate AND ls.LSID = pt.LSID AND ag.AGID = pt.AGID
-	                                    GROUP BY pt.LSID, pt.AGID";
+                                        WHERE pt.LSID = @LSID AND pt.`date` < @endDate AND pt.`date` >= @startDate AND ls.LSID = pt.LSID AND ag.AGID = pt.AGID
+	                                    GROUP BY pt.LSID, pt.AGID, ls.LS, ag.AG";
                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                     DbConnParam.DbConn.Instance.CmdAddParam("@LSID", this.Name);
                     DbConnParam.DbConn.Instance.CmdAddParam("@endDate", tnextyear);

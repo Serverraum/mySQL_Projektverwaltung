@@ -40,18 +40,28 @@ namespace mySQL_Projektverwaltung.Tab_Project
         string folderprev; //Root Project Folder
         string folder; // Folder, where the user is, when he's in subdirectories
         bool FolderCreated;
+        /// <summary>
+        /// Relative Ordnernamen (aus der Regex) an den Hauptordner hängen, absolute Pfade unverändert lassen.
+        /// </summary>
+        private static string ResolveFolder(string f)
+        {
+            if (string.IsNullOrEmpty(f)) { return f; }
+            return System.IO.Path.IsPathRooted(f) ? f : System.IO.Path.Combine(Settings.Instance.ProjFolder.MainFolder, f);
+        }
+
         public void ReLoad_Project_FolderControl(long projId)
         {
             projID = projId;
             //Future: Check, if Files are available for Download. If yes, push Filenames into DownloadList and enable Download-Button.
             FolderCreated = false;
+            folder = null; // sonst würde ein Drag&Drop noch in den Ordner des vorherigen Projekts kopieren
 
             SettingsControl_Folder cf = new SettingsControl_Folder();
             lb_ProjRegex.Text = cf.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
 
             ///Load Folder from DB
             ///If Cell "folder" empty, set prevFolder to Regex and check if folder exists; else set prevFolder to Cell "folder (from DB)
-            /// string prevFolder = Regex OR Db[proj - folder]; bool FolderCreated = true|false 
+            /// string prevFolder = Regex OR Db[proj - folder]; bool FolderCreated = true|false
             /// Set tb_folder to prevFolder
             ///
             ///On bool FolderCreated == true; load Files (and maybe also Subfolders) into Listview.
@@ -60,13 +70,12 @@ namespace mySQL_Projektverwaltung.Tab_Project
             string sql = "SELECT folder FROM proj WHERE projID=@projID";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
             DbConnParam.DbConn.Instance.CmdAddParam("@projID", projId);
-            folderprev = DbConnParam.DbConn.Instance.DbScalar().ToString();
+            folderprev = DbConnParam.DbConn.Instance.DbScalar()?.ToString() ?? "";
 
             //If Cell "folder" empty, set prevFolder to Regex and check if folder exists;
             // else set prevFolder to Cell "folder (from DB)
-            if (folderprev == null || folderprev == "")
+            if (folderprev == "")
             {
-                //SettingsControl_Folder cf = new SettingsControl_Folder();
                 folderprev = cf.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
                 //check if created; On Error Do Nothing, Else LoadFiles
                 //Check RootDirectory
@@ -86,6 +95,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                     //to complete Dir
                     folderprev = Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev;
                     folder = folderprev;
+                    FolderCreated = true;
                     LoadFiles(folderprev);
                 }
 
@@ -95,7 +105,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
             {
                 // check if created; On Error Show Message { Create-Folder; ChangeFolder; Clear[Reset Db[folder] to null or ""] }
                 // Else LoadFiles(folderprev)
-                if ((!Directory.Exists(folderprev)) && (!Directory.Exists(Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev))) // -> Directory not found!!!
+                if (!Directory.Exists(ResolveFolder(folderprev))) // -> Directory not found!!!
                 {
                     bool ProblemSolved = false;
                     while (ProblemSolved == false)
@@ -103,58 +113,77 @@ namespace mySQL_Projektverwaltung.Tab_Project
                         using (var form = new ProjFolder_Missing())
                         {
                             var result = form.ShowDialog();
-                            if (result == DialogResult.OK)
+                            if (result != DialogResult.OK)
                             {
-                                RETURN ret = form.ReturnValue;
+                                // Dialog abgebrochen/geschlossen: nichts ändern und raus.
+                                // Sonst würde die Schleife den Dialog endlos neu öffnen.
+                                tb_folder.Text = folderprev;
+                                return;
+                            }
 
-                                MessageBox.Show(ret.ToString());
-                                ///Create Folder
-                                if (ret == RETURN.Create)
+                            RETURN ret = form.ReturnValue;
+
+                            ///Create Folder
+                            if (ret == RETURN.Create)
+                            {
+                                try
                                 {
-                                    Directory.CreateDirectory(Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev);
+                                    Directory.CreateDirectory(ResolveFolder(folderprev));
                                     ProblemSolved = true;
-                                };
-                                if (ret == RETURN.Change)
-                                {
-                                    var dlg = new FolderPicker();
-                                    if (Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { dlg.InputPath = Settings.Instance.ProjFolder.MainFolder; } else { dlg.InputPath = @"C:\"; };
-                                    //dlg.InputPath = Settings.Instance.projFolder.MainFolder;//@"c:\windows\system32";
-                                    dlg.Title = "Select Project Folder";
-                                    if (dlg.ShowDialog() == true)
-                                    {
-                                        //MessageBox.Show(dlg.ResultPath);
-                                        folderprev = dlg.ResultPath;
-                                        sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
-                                        DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                                        DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                                        DbConnParam.DbConn.Instance.CmdAddParam("@folder", folderprev);
-                                        int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-                                        if (i == 1)
-                                        {
-                                            MessageBox.Show("ProjFolder Successfully added");
-                                            folder = folderprev;
-                                            LoadFiles(folderprev);
-                                        }
-                                        ProblemSolved = true;
-                                    }
-
                                 }
-                                if (ret == RETURN.Reset)
+                                catch (Exception ex)
                                 {
+                                    MessageBox.Show(ex.Message);
+                                }
+                            };
+                            if (ret == RETURN.Change)
+                            {
+                                var dlg = new FolderPicker();
+                                if (Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { dlg.InputPath = Settings.Instance.ProjFolder.MainFolder; } else { dlg.InputPath = @"C:\"; };
+                                //dlg.InputPath = Settings.Instance.projFolder.MainFolder;//@"c:\windows\system32";
+                                dlg.Title = "Select Project Folder";
+                                if (dlg.ShowDialog() == true)
+                                {
+                                    //MessageBox.Show(dlg.ResultPath);
+                                    folderprev = dlg.ResultPath;
                                     sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
                                     DbConnParam.DbConn.Instance.DbAddCmd(sql);
                                     DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                                    DbConnParam.DbConn.Instance.CmdAddParam("@folder", null);
+                                    DbConnParam.DbConn.Instance.CmdAddParam("@folder", folderprev);
                                     int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
                                     if (i == 1)
                                     {
-                                        MessageBox.Show("ProjFolder Successfully Resetted");
-                                        return;
+                                        MessageBox.Show("ProjFolder Successfully added");
+                                        folder = folderprev;
+                                        FolderCreated = true;
+                                        LoadFiles(folderprev);
                                     }
                                     ProblemSolved = true;
                                 }
-                            }
 
+                            }
+                            if (ret == RETURN.Reset)
+                            {
+                                sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
+                                DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                                DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                                DbConnParam.DbConn.Instance.CmdAddParam("@folder", DBNull.Value);
+                                int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                                if (i == 1)
+                                {
+                                    MessageBox.Show("ProjFolder Successfully Resetted");
+                                    // Zurück in den Zustand "noch kein Ordner": Drag&Drop legt ihn dann neu an.
+                                    folderprev = cf.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
+                                    folder = null;
+                                    tb_folder.Text = "";
+                                }
+                                else
+                                {
+                                    MessageBox.Show("ProjFolder could not be resetted");
+                                }
+                                // In beiden Fällen gibt es keinen vorhandenen Ordner zum Laden.
+                                return;
+                            }
                         }
                     }
 
@@ -162,12 +191,8 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
                 }
 
-                if (folderprev.Contains(@"\")) { folder = folderprev; }
-                else
-                {
-                    folder = Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev;
-                }
-
+                folder = ResolveFolder(folderprev);
+                FolderCreated = true;
                 LoadFiles(folder);
             }
         }
@@ -188,7 +213,14 @@ namespace mySQL_Projektverwaltung.Tab_Project
             listView_projfolder.Columns.Add("Name", "Name");
             listView_projfolder.Columns.Add("Changed", "Changed");
             listView_projfolder.Columns.Add("Size", "Size");
-            if (listView_projfolder.SmallImageList is not null) { listView_projfolder.SmallImageList.Dispose(); }
+            // Alte ImageLists freigeben UND auf null setzen. Sonst schreibt AddItemToListView
+            // in eine bereits disposed ImageList, und die LargeImageList wächst bei jedem Laden weiter.
+            ImageList oldSmall = listView_projfolder.SmallImageList;
+            ImageList oldLarge = listView_projfolder.LargeImageList;
+            listView_projfolder.SmallImageList = null;
+            listView_projfolder.LargeImageList = null;
+            oldSmall?.Dispose();
+            oldLarge?.Dispose();
             int i = 0;
             foreach (DirectoryInfo dir in subdirs)
             {
@@ -208,6 +240,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
         private void listView_projfolder_DoubleClick_1(object sender, EventArgs e)
         {
+            if (listView_projfolder.SelectedItems.Count == 0) { return; }
             var item = listView_projfolder.SelectedItems[0];
             if (item != null)
             {
@@ -302,28 +335,28 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
                 try
                 {
-                    switch (FolderCreated)
+                    // Es gibt noch keinen (existierenden) Projektordner: jetzt anlegen und in der DB eintragen.
+                    // Geprüft wird der tatsächliche Zustand statt des Flags, damit ein bereits vorhandener Ordner
+                    // (auch ein per "Change" gewählter absoluter Pfad) nicht überschrieben wird.
+                    if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
                     {
-                        case true: break; // Folder already created
-                        case false:
-                            try
-                            {
-                                Directory.CreateDirectory(Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev);
-                                FolderCreated = true;
-                                string sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
-                                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                                DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
-                                DbConnParam.DbConn.Instance.CmdAddParam("@folder", folderprev);
-                                int y = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-                                if (y == 1)
-                                {
-                                    MessageBox.Show("ProjFolder Successfully added");
-                                    folder = (Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev);
-                                    LoadFiles(folder);
-                                }
-                            }
-                            catch (Exception) { throw; }
-                            break;
+                        string newFolder = ResolveFolder(folderprev);
+                        if (string.IsNullOrEmpty(newFolder))
+                        {
+                            throw new InvalidOperationException("Kein Projektordner bekannt.");
+                        }
+                        Directory.CreateDirectory(newFolder);
+                        string sql = "UPDATE proj SET folder=@folder WHERE projID=@projID";
+                        DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                        DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                        DbConnParam.DbConn.Instance.CmdAddParam("@folder", folderprev);
+                        int y = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                        if (y == 1)
+                        {
+                            MessageBox.Show("ProjFolder Successfully added");
+                        }
+                        folder = newFolder;
+                        FolderCreated = true;
                     }
 
 
@@ -446,59 +479,60 @@ namespace mySQL_Projektverwaltung.Tab_Project
         /// <param name="count"></param>
         public static void AddItemToListView(ListView listView, string path, int count = 0)
         {
-            Bitmap image = WindowsThumbnailProvider.GetThumbnail(path, 32, 32, ThumbnailOptions.BiggerSizeOk);
-            if (image != null)
+            // Thumbnails können fehlschlagen (Shell-Handler, Berechtigungen, defekte Dateien).
+            // Der Eintrag soll trotzdem in der Liste erscheinen, nur eben ohne Vorschaubild.
+            Bitmap image = SafeGetThumbnail(path, 32, 32);
+            Bitmap imageL = SafeGetThumbnail(path, 64, 64);
+            Bitmap smallImage = image ?? imageL;
+            Bitmap largeImage = imageL ?? image;
+
+            if (listView.SmallImageList is null) { listView.SmallImageList = new ImageList(); }
+            if (listView.LargeImageList is null) { listView.LargeImageList = new ImageList(); Size s = new Size(); s.Width = 64; s.Height = 64; listView.LargeImageList.ImageSize = s; }
+
+            //create new Tag
+            ListViewItem myItem = new ListViewItem();
+            myItem.Tag = path; // or any other object
+            myItem.Text = System.IO.Path.GetFileName(path);
+
+            // Bild über den Pfad als Schlüssel zuordnen statt über einen laufenden Index:
+            // Der Index verrutscht, sobald ein einzelnes Thumbnail fehlt.
+            if (smallImage != null) { listView.SmallImageList.Images.Add(path, smallImage); }
+            if (largeImage != null) { listView.LargeImageList.Images.Add(path, largeImage); }
+            if (smallImage != null || largeImage != null) { myItem.ImageKey = path; }
+
+            bool isDir = Directory.Exists(path);
+            bool isFile = !isDir && File.Exists(path);
+
+            ///Add SUB-Details for DetailView
+            ListViewItem.ListViewSubItem subItem = new ListViewItem.ListViewSubItem(myItem, "Changed");
+            subItem.Name = "Changed";
+            string date = "";
+            if (isDir) { date = Directory.GetLastWriteTime(path).ToShortDateString(); }
+            else if (isFile) { date = File.GetLastWriteTime(path).ToShortDateString(); }
+            subItem.Text = "" + date;
+            myItem.SubItems.Add(subItem);
+
+            subItem = new ListViewItem.ListViewSubItem(myItem, "FileSize");
+            subItem.Name = "FileSize";
+            string lenght = "";
+            if (isDir) { lenght = new DirectoryInfo(path).FormatBytes(); }
+            else if (isFile) { lenght = new FileInfo(path).FormatBytes(); }
+            if (lenght == "0 B") { lenght = ""; }
+            subItem.Text = "" + lenght;
+            myItem.SubItems.Add(subItem);
+
+            listView.Items.Add(myItem);
+        }
+
+        private static Bitmap SafeGetThumbnail(string path, int width, int height)
+        {
+            try
             {
-                if (listView.SmallImageList is null) { listView.SmallImageList = new ImageList(); }
-                //create new Tag
-                ListViewItem myItem = new ListViewItem();
-                myItem.Tag = path; // or any other object
-                myItem.Text = System.IO.Path.GetFileName(path);
-                myItem.ImageIndex = count;
-
-                ///Add SUB-Details for DetailView
-                ListViewItem.ListViewSubItem subItem = new ListViewItem.ListViewSubItem(myItem, "Changed");
-                subItem.Name = "Changed";
-                string date = "";
-                switch (Convert.ToInt16(Directory.Exists(path)) + Convert.ToInt16(File.Exists(path)) * 2)
-                {
-                    case 1: DateTime dt = Directory.GetLastWriteTime(path); date = dt.ToShortDateString(); break;
-                    case 2: dt = File.GetLastWriteTime(path); date = dt.ToShortDateString(); break;
-                    default: MessageBox.Show("Error. Case either 0 or >2"); break;
-                }
-                subItem.Text = "" + date;
-                myItem.SubItems.Add(subItem);
-
-                subItem = new ListViewItem.ListViewSubItem(myItem, "FileSize");
-                subItem.Name = "FileSize";
-                FileInfo fileInfo;
-                DirectoryInfo directoryInfo;
-                string lenght;
-                switch (Convert.ToInt16(Directory.Exists(path)) + Convert.ToInt16(File.Exists(path)) * 2)
-                {
-                    case 1: directoryInfo = new DirectoryInfo(path); lenght = directoryInfo.FormatBytes(); break;
-                    case 2: fileInfo = new FileInfo(path); lenght = fileInfo.FormatBytes(); break;
-                    default: lenght = ""; break;
-                }
-                switch (lenght == "0 B")
-                {
-                    case true: lenght = ""; break;
-                }
-                subItem.Text = "" + lenght;
-                myItem.SubItems.Add(subItem);
-                //myItem.SubItems.Add(System.IO.Path.GetFileName(path));
-                //myItem.SubItems.Add("12.12.2021");
-                ///**
-
-
-
-
-                if (listView.LargeImageList is null) { listView.LargeImageList = new ImageList(); Size s = new Size(); s.Width = 64; s.Height = 64; listView.LargeImageList.ImageSize = s; }
-                Bitmap imageL = WindowsThumbnailProvider.GetThumbnail(path, 64, 64, ThumbnailOptions.BiggerSizeOk);
-                if (imageL != null) { listView.LargeImageList.Images.Add(path, imageL); }// else { listView.LargeImageList.Images.Add(path, image); }
-                                                                                         //listView.LargeImageList.Images.Add(path,image);
-                listView.SmallImageList.Images.Add(path, image);
-                listView.Items.Add(myItem);
+                return WindowsThumbnailProvider.GetThumbnail(path, width, height, ThumbnailOptions.BiggerSizeOk);
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
     }

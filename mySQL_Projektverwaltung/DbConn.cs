@@ -314,6 +314,26 @@ namespace mySQL_Projektverwaltung
                 }
             }
 
+            /// <summary>
+            /// ID der zuletzt eingefügten Zeile auf der aktuellen Verbindung (SQLite und MySQL).
+            /// Gibt 0 zurück, wenn keine Verbindung offen ist oder noch nichts eingefügt wurde.
+            /// </summary>
+            public long DbLastInsertId()
+            {
+                switch (Settings.Instance.DbConnParam.DbType)
+                {
+                    case 1:
+                        return connSQLite.LastInsertRowId;
+                    case 2:
+                        if (connMySQL.State == ConnectionState.Closed) { return 0; }
+                        DbAddCmd("SELECT LAST_INSERT_ID()");
+                        object result = DbScalar();
+                        return (result == null || result == DBNull.Value) ? 0 : Convert.ToInt64(result);
+                    default:
+                        throw new Exception("No DataBase, DbLastInsertId");
+                }
+            }
+
             public int DbExecuteNonQuery()
             {
                 switch (Settings.Instance.DbConnParam.DbType)

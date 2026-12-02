@@ -111,7 +111,7 @@ namespace mySQL_Projektverwaltung
                 string AGID = DbConnParam.DbConn.Instance.DbScalar().ToString();
 
                 /*------ Prepare Commit ------*/
-                sql = @"INSERT proj (date, LSID, AGID, name, email, tel, desc_short) VALUE (@date, @LSID, @AGID, @name, @email, @tel, @desc_short)";
+                sql = @"INSERT INTO proj (date, LSID, AGID, name, email, tel, desc_short) VALUES (@date, @LSID, @AGID, @name, @email, @tel, @desc_short)";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 //DbConnParam.DbConn.Instance.CmdAddParam("@id", projID);
 

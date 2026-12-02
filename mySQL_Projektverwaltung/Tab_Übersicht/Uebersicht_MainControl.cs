@@ -48,12 +48,14 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
 
             ///Get all LS for selected year 
             ///
-            DateTime date = DateTime.Now;
+            // Alle LS, die irgendwann im gewählten Jahr bestanden haben (nicht nur heute).
+            string yearStart = year.ToString("D4") + "-01-01T00:00:00";
+            string yearEnd = (year + 1).ToString("D4") + "-01-01T00:00:00";
 
             string sql = "SELECT * FROM ls WHERE datecreated < @endDate AND (dateremoved > @startDate OR dateremoved IS NULL)";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
-            DbConnParam.DbConn.Instance.CmdAddParam("@endDate", date.ToString("s")/* Konvertiere das Datum in das "s"-Format /sortierbare Form/ */);
-            DbConnParam.DbConn.Instance.CmdAddParam("@startDate", date.ToString("s"));
+            DbConnParam.DbConn.Instance.CmdAddParam("@endDate", yearEnd);
+            DbConnParam.DbConn.Instance.CmdAddParam("@startDate", yearStart);
             tabControl1.TabPages.Clear();
 
             DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
@@ -77,8 +79,6 @@ namespace mySQL_Projektverwaltung.Tab_Übersicht
             }
 
 
-            int c = ListRowCount[0];
-            i = ListRowCount.Count;
             //while (i > 0)
             //{
             //    i--;

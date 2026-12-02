@@ -435,10 +435,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 items.Add(it);
                 if (it.Selected) { selected.Add(it); }
             }
-            string before = items.Count > 0 ? items[0].Text : "";
             items.Sort((p, q) => sorter.Compare(p, q));
-            Log.Info("Dateiliste sortiert: Spalte " + sorter.Column + ", aufsteigend=" + sorter.Ascending
-                + ", " + items.Count + " Einträge, erster Eintrag vorher '" + before + "', nachher '" + (items.Count > 0 ? items[0].Text : "") + "'");
             listView_projfolder.BeginUpdate();
             try
             {

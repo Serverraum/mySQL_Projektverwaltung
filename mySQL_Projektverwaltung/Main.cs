@@ -138,8 +138,40 @@ namespace mySQL_Projektverwaltung
         {
             LoadProject(e.projID);
         }
+        /// <summary>
+        /// Fragt bei ungespeicherten Änderungen am aktuellen Projekt nach (Speichern / Verwerfen / Abbrechen).
+        /// Liefert false, wenn der Vorgang abgebrochen werden soll.
+        /// </summary>
+        private bool ConfirmDiscardChanges()
+        {
+            if (!project_MainControl1.HasUnsavedChanges) { return true; }
+
+            DialogResult answer = MessageBox.Show(
+                "Das aktuelle Projekt hat ungespeicherte Änderungen.\r\n\r\nJetzt speichern?",
+                "Ungespeicherte Änderungen", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.Cancel) { return false; }
+            if (answer == DialogResult.Yes)
+            {
+                project_MainControl1.TrySave();
+                // Schlägt das Speichern fehl oder wird es abgelehnt, bleibt der Knopf aktiv -> nicht weitermachen.
+                return !project_MainControl1.HasUnsavedChanges;
+            }
+            return true; // "Nein": Änderungen verwerfen
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // Beim Herunterfahren von Windows nicht nachfragen, sonst blockiert das Programm das Abmelden.
+            if ((e.CloseReason == CloseReason.UserClosing || e.CloseReason == CloseReason.FormOwnerClosing) && !ConfirmDiscardChanges())
+            {
+                e.Cancel = true;
+            }
+            base.OnFormClosing(e);
+        }
+
         public void LoadProject(long projID)
         {
+            if (!ConfirmDiscardChanges()) { return; }
             project_TimeControl1.ReLoad_Project_TimeControl(projID);
             project_MainControl1.ReLoad_Project_MainControl(projID);
             if (!pictureList1.Enabled) { pictureList1.Enabled = !pictureList1.Enabled; };

@@ -114,6 +114,12 @@ namespace mySQL_Projektverwaltung.Tab_Project
             }
         }
 
+        /// <summary>true, solange Eingaben vorliegen, die noch nicht gespeichert wurden (Speichern-Knopf aktiv).</summary>
+        public bool HasUnsavedChanges
+        {
+            get { return bt_proj_save.Enabled; }
+        }
+
         private object loadedDateChanged; // proj.datechanged zum Zeitpunkt des Ladens (von MySQL automatisch gepflegt)
 
         /// <summary>

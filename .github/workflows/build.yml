@@ -1,0 +1,28 @@
+name: Build und Tests
+
+on:
+  push:
+    branches: [ master, fixes ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+    # Das Programm ist ein Windows-Forms-Projekt (net8.0-windows) und baut nur unter Windows.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Das echte Logo liegt nicht im Repo; der Build bettet automatisch Resources/Logo.example.png ein.
+      - name: Wiederherstellen
+        run: dotnet restore mySQL_Projektverwaltung.sln
+
+      - name: Bauen
+        run: dotnet build mySQL_Projektverwaltung.sln --configuration Release --no-restore
+
+      - name: Tests
+        run: dotnet test mySQL_Projektverwaltung.sln --configuration Release --no-build --verbosity normal

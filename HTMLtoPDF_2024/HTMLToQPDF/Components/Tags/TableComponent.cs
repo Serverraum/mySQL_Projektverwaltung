@@ -14,10 +14,20 @@ namespace HTMLQuestPDF.Components.Tags
         {
         }
 
-        private HtmlNodeCollection GetCellNodes()
+        private List<HtmlNode> GetCellNodes()
         {
-            node.Id = String.IsNullOrEmpty(node.Id) ? Guid.NewGuid().ToString() : node.Id;
-            return node.SelectNodes($"(//table[@id=\"{node.Id}\"]//th | //table[@id=\"{node.Id}\"]//td)");
+            // Relativ zu dieser Tabelle suchen (nicht im ganzen Dokument). SelectNodes liefert null, wenn es keine Zellen gibt.
+            var cells = node.SelectNodes(".//th | .//td");
+            if (cells == null) return new List<HtmlNode>();
+            // Zellen verschachtelter Tabellen gehören der inneren Tabelle und werden von dieser selbst gezeichnet.
+            return cells.Where(c => GetOwnerTable(c) == node).ToList();
+        }
+
+        private static HtmlNode? GetOwnerTable(HtmlNode cell)
+        {
+            var current = cell.ParentNode;
+            while (current != null && !current.IsTable()) current = current.ParentNode;
+            return current;
         }
 
         private List<List<HtmlNode>> GetTableLines()
@@ -25,6 +35,7 @@ namespace HTMLQuestPDF.Components.Tags
             var tableItems = GetCellNodes();
 
             List<List<HtmlNode>> lines = new List<List<HtmlNode>>();
+            if (tableItems.Count == 0) return lines;
 
             List<HtmlNode> lastLine = new List<HtmlNode>();
             HtmlNode? lastTr = GetTr(tableItems.First());
@@ -51,6 +62,13 @@ namespace HTMLQuestPDF.Components.Tags
             container.Table(table =>
                 {
                     var lines = GetTableLines();
+                    if (lines.Count == 0)
+                    {
+                        // QuestPDF verlangt mindestens eine Zelle; eine Tabelle ohne Zellen wird als leere Zeile gezeichnet.
+                        table.ColumnsDefinition(columns => columns.RelativeColumn());
+                        table.Cell().Text("");
+                        return;
+                    }
 
                     var maxColumns = lines.Max(l => l.Select(n => n.GetAttributeValue("colspan", 1)).Aggregate((a, b) => a + b));
 

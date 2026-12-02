@@ -61,7 +61,8 @@ namespace HTMLQuestPDF.Extensions
         {
             foreach (var child in node.ChildNodes)
             {
-                return child.IsBlockNode() || HasBlockElement(child);
+                // Alle Kinder prüfen: früher wurde nur das erste Kind betrachtet (return in der Schleife).
+                if (child.IsBlockNode() || HasBlockElement(child)) return true;
             }
             return false;
         }
@@ -140,12 +141,12 @@ namespace HTMLQuestPDF.Extensions
             var current = node;
             while (current != null)
             {
-                if (node.IsLink())
+                if (current.IsLink())
                 {
-                    url = node.GetAttributeValue("href", "");
+                    url = current.GetAttributeValue("href", "");
                     return true;
                 }
-                current = node.ParentNode;
+                current = current.ParentNode;
             }
 
             url = "";

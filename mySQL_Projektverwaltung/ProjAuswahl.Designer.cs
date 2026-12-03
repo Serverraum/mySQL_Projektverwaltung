@@ -56,7 +56,7 @@
             MaximumSize = new System.Drawing.Size(277, 2302);
             MinimumSize = new System.Drawing.Size(137, 225);
             Name = "ProjAuswahl";
-            Text = "Form1";
+            Text = "Projektauswahl";
             TopMost = true;
             Load += ProjAuswahl_Load;
             ResumeLayout(false);

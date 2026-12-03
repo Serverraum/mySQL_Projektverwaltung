@@ -39,7 +39,7 @@
             button1.Name = "button1";
             button1.Size = new System.Drawing.Size(82, 25);
             button1.TabIndex = 0;
-            button1.Text = "Print Project";
+            button1.Text = "Projekt drucken";
             button1.UseVisualStyleBackColor = true;
             button1.Click += button1_Click;
             // 

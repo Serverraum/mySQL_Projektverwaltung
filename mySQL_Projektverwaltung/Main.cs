@@ -68,7 +68,42 @@ namespace mySQL_Projektverwaltung
                 searchControl11.FocusSearchBox();
                 return true;
             }
+            if (keyData == (Keys.Control | Keys.N))
+            {
+                project_NewControl1.StartNewProject();
+                return true;
+            }
+            if (keyData == (Keys.Alt | Keys.PageDown) || keyData == (Keys.Alt | Keys.PageUp))
+            {
+                // Alt+Bild runter/hoch: nächstes/vorheriges Projekt (Reihenfolge wie in der Projektauswahl)
+                GoToNeighborProject(keyData == (Keys.Alt | Keys.PageDown) ? 1 : -1);
+                return true;
+            }
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>Lädt das Projekt vor/nach dem aktuellen in der Reihenfolge der Projektauswahl (neueste zuerst).</summary>
+        private void GoToNeighborProject(int delta)
+        {
+            long currentId = project_MainControl1.projID; // das Feld "projID" von Main wird nicht bei jedem Laden nachgeführt
+            if (currentId <= 0) { return; }
+            try
+            {
+                DbConnParam.DbConn.Instance.DbAddCmd("SELECT projID FROM proj ORDER BY date DESC, projID DESC");
+                DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+                int current = -1;
+                for (int k = 0; k < dt.Rows.Count; k++)
+                {
+                    if (Convert.ToInt64(dt.Rows[k][0]) == currentId) { current = k; break; }
+                }
+                int target = current + delta;
+                if (current < 0 || target < 0 || target >= dt.Rows.Count) { return; }
+                LoadProject(Convert.ToInt64(dt.Rows[target][0]));
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
         }
 
         private System.Windows.Forms.ToolStripStatusLabel statusLabel;

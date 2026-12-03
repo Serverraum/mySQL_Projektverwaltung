@@ -18,8 +18,15 @@ namespace mySQL_Projektverwaltung
         public PictureList()
         {
             InitializeComponent();
+            // Zusätzliche Einträge im Kontextmenü: Großansicht und Speichern.
+            mnuView = new ToolStripMenuItem("Bild &vergrößern...", null, (s, e) => OpenViewer(ClickedIndex));
+            mnuSaveAs = new ToolStripMenuItem("Bild &speichern unter...", null, (s, e) => SavePicture(ClickedIndex));
+            ctxPictures.Items.Insert(0, mnuView);
+            ctxPictures.Items.Insert(1, mnuSaveAs);
+            ctxPictures.Items.Insert(2, new ToolStripSeparator());
             Disposed += (s, e) => { foreach (Bitmap b in Pictures) { b.Dispose(); } Pictures.Clear(); };
         }
+        private ToolStripMenuItem mnuView, mnuSaveAs;
         public double projID = 0;
         /*--------- --------- --------- --- Fremdcode Beginn -- --------- --------- ---------*/
         /*--------- http://www.csharphelper.com/howtos/howto_edit_picture_list.html ---------*/
@@ -124,6 +131,7 @@ namespace mySQL_Projektverwaltung
                     pic.Image = picture;
                     pic.Visible = true;
                     pic.MouseDown += pic_MouseDown;
+                    pic.DoubleClick += pic_DoubleClick;
                     panPictures.Controls.Add(pic);
                 };
                 i++;
@@ -198,6 +206,48 @@ namespace mySQL_Projektverwaltung
             }
         }
 
+        private void pic_DoubleClick(object sender, EventArgs e)
+        {
+            PictureBox pic = sender as PictureBox;
+            if (pic == null) { return; }
+            OpenViewer(panPictures.Controls.IndexOf(pic) + pictureIndex);
+        }
+
+        private void OpenViewer(int index)
+        {
+            if (index < 0 || index >= Pictures.Count) { return; }
+            using (PictureViewer viewer = new PictureViewer(Pictures, index))
+            {
+                viewer.ShowDialog(FindForm());
+            }
+        }
+
+        private void SavePicture(int index)
+        {
+            if (index < 0 || index >= Pictures.Count) { return; }
+            using (SaveFileDialog dlg = new SaveFileDialog())
+            {
+                dlg.Title = "Bild speichern";
+                dlg.Filter = "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|Bitmap (*.bmp)|*.bmp";
+                dlg.FileName = "Bild_" + (index + 1) + ".png";
+                dlg.OverwritePrompt = true;
+                if (dlg.ShowDialog(FindForm()) != DialogResult.OK) { return; }
+                try
+                {
+                    string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+                    ImageFormat format = ImageFormat.Png;
+                    if (ext == ".jpg" || ext == ".jpeg") { format = ImageFormat.Jpeg; }
+                    else if (ext == ".bmp") { format = ImageFormat.Bmp; }
+                    Pictures[index].Save(dlg.FileName, format);
+                    Status.Set("Bild gespeichert: " + Path.GetFileName(dlg.FileName));
+                }
+                catch (Exception ex)
+                {
+                    Log.ShowError(ex);
+                }
+            }
+        }
+
         private void pic_MouseDown(object sender, MouseEventArgs e)
         {
             // Ignore left mouse clicks.
@@ -238,8 +288,8 @@ namespace mySQL_Projektverwaltung
         private void mnuDeletePicture_Click(object sender, EventArgs e)
         {
             if (MessageBox.Show(
-                "Are you sure you want to delete this picture?",
-                "Delete Picture?", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                "Dieses Bild wirklich löschen?",
+                "Bild löschen", MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
                 DeletePics(ClickedIndex);
                 ArrangePanel();
@@ -304,6 +354,8 @@ namespace mySQL_Projektverwaltung
             mnuMoveRight.Enabled =
                 (clicked_on_picture && (ClickedIndex < Pictures.Count - 1));
             mnuDeletePicture.Enabled = clicked_on_picture;
+            mnuView.Enabled = clicked_on_picture;
+            mnuSaveAs.Enabled = clicked_on_picture;
             mnuInsertPicture.Enabled = !clicked_on_picture;
 
             // Display the context menu.

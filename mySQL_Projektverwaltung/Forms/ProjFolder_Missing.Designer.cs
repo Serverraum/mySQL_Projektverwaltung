@@ -43,7 +43,7 @@
             button1.Name = "button1";
             button1.Size = new System.Drawing.Size(87, 25);
             button1.TabIndex = 0;
-            button1.Text = "Create Folder";
+            button1.Text = "Ordner anlegen";
             button1.UseVisualStyleBackColor = true;
             button1.Click += button1_Click;
             // 
@@ -54,7 +54,7 @@
             button2.Name = "button2";
             button2.Size = new System.Drawing.Size(94, 25);
             button2.TabIndex = 1;
-            button2.Text = "Change Folder";
+            button2.Text = "Anderer Ordner";
             button2.UseVisualStyleBackColor = true;
             button2.Click += button2_Click;
             // 
@@ -65,7 +65,7 @@
             button3.Name = "button3";
             button3.Size = new System.Drawing.Size(45, 25);
             button3.TabIndex = 2;
-            button3.Text = "Reset";
+            button3.Text = "Zurücksetzen";
             button3.UseVisualStyleBackColor = true;
             button3.Click += button3_Click;
             // 
@@ -77,7 +77,7 @@
             label1.Name = "label1";
             label1.Size = new System.Drawing.Size(229, 75);
             label1.TabIndex = 3;
-            label1.Text = "Directory wasn't found.\r\nDo you want to:\r\n● Create the folder at the default location?\r\n● Manually change to another Folder\r\n● Reset Entry in Database \r\n";
+            label1.Text = "Der Projektordner wurde nicht gefunden.\r\nWas möchtest du tun?\r\n● Ordner am Standardort anlegen\r\n● Einen anderen Ordner wählen\r\n● Den Eintrag in der Datenbank zurücksetzen\r\n";
             // 
             // tableLayoutPanel1
             // 
@@ -105,7 +105,7 @@
             ClientSize = new System.Drawing.Size(245, 116);
             Controls.Add(tableLayoutPanel1);
             Name = "ProjFolder_Missing";
-            Text = "ProjFolder Missing";
+            Text = "Projektordner fehlt";
             TopMost = true;
             tableLayoutPanel1.ResumeLayout(false);
             tableLayoutPanel1.PerformLayout();

@@ -388,7 +388,7 @@
             Settings.Size = new System.Drawing.Size(192, 69);
             Settings.TabIndex = 2;
             Settings.Tag = "dbConn";
-            Settings.Text = "Settings";
+            Settings.Text = "Einstellungen";
             Settings.UseVisualStyleBackColor = true;
             // 
             // tabControl2
@@ -478,7 +478,7 @@
             Margin = new System.Windows.Forms.Padding(2);
             MinimumSize = new System.Drawing.Size(231, 107);
             Name = "Main";
-            Text = "Form1";
+            Text = "Projektverwaltung";
             FormClosed += Main_FormClosed;
             Load += Main_Load;
             tabControl1.ResumeLayout(false);

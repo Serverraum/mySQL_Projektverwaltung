@@ -45,7 +45,7 @@
             bt_folder.Name = "bt_folder";
             bt_folder.Size = new System.Drawing.Size(75, 23);
             bt_folder.TabIndex = 0;
-            bt_folder.Text = "Folder";
+            bt_folder.Text = "Ordner";
             bt_folder.UseVisualStyleBackColor = true;
             bt_folder.Click += bt_folder_Click;
             // 

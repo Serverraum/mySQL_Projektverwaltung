@@ -84,34 +84,34 @@ namespace mySQL_Projektverwaltung
             // 
             this.mnuMoveLeft.Name = "mnuMoveLeft";
             this.mnuMoveLeft.Size = new System.Drawing.Size(156, 22);
-            this.mnuMoveLeft.Text = "Move &Left";
+            this.mnuMoveLeft.Text = "Nach &links";
             this.mnuMoveLeft.Click += new System.EventHandler(this.mnuMoveLeft_Click);
             // 
             // mnuMoveRight
             // 
             this.mnuMoveRight.Name = "mnuMoveRight";
             this.mnuMoveRight.Size = new System.Drawing.Size(156, 22);
-            this.mnuMoveRight.Text = "Move &Right";
+            this.mnuMoveRight.Text = "Nach &rechts";
             this.mnuMoveRight.Click += new System.EventHandler(this.mnuMoveRight_Click);
             // 
             // mnuDeletePicture
             // 
             this.mnuDeletePicture.Name = "mnuDeletePicture";
             this.mnuDeletePicture.Size = new System.Drawing.Size(156, 22);
-            this.mnuDeletePicture.Text = "&Delete Picture...";
+            this.mnuDeletePicture.Text = "Bild &löschen...";
             this.mnuDeletePicture.Click += new System.EventHandler(this.mnuDeletePicture_Click);
             // 
             // mnuInsertPicture
             // 
             this.mnuInsertPicture.Name = "mnuInsertPicture";
             this.mnuInsertPicture.Size = new System.Drawing.Size(156, 22);
-            this.mnuInsertPicture.Text = "&Insert Picture...";
+            this.mnuInsertPicture.Text = "Bild &einfügen...";
             this.mnuInsertPicture.Click += new System.EventHandler(this.mnuInsertPicture_Click);
             // 
             // ofdPicture
             // 
             this.ofdPicture.DefaultExt = "png";
-            this.ofdPicture.Filter = "Image files|*.bmp;*.jpg;*.gif;*.png;*.tif|All FIles|*.*";
+            this.ofdPicture.Filter = "Bilddateien|*.bmp;*.jpg;*.jpeg;*.gif;*.png;*.tif;*.tiff|Alle Dateien|*.*";
             this.ofdPicture.Multiselect = true;
             // 
             // tableLayoutPanel1

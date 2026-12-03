@@ -54,7 +54,7 @@
             bt_Save.Name = "bt_Save";
             bt_Save.Size = new System.Drawing.Size(88, 27);
             bt_Save.TabIndex = 9;
-            bt_Save.Text = "Save";
+            bt_Save.Text = "Speichern";
             bt_Save.UseVisualStyleBackColor = true;
             bt_Save.Click += bt_Save_Click;
             // 
@@ -149,7 +149,7 @@
             label3.Name = "label3";
             label3.Size = new System.Drawing.Size(58, 15);
             label3.TabIndex = 10;
-            label3.Text = "Database:";
+            label3.Text = "Datenbank:";
             // 
             // label4
             // 
@@ -171,7 +171,7 @@
             label5.Name = "label5";
             label5.Size = new System.Drawing.Size(60, 15);
             label5.TabIndex = 12;
-            label5.Text = "Password:";
+            label5.Text = "Passwort:";
             // 
             // tb_server
             // 

@@ -245,7 +245,7 @@
             button1.Name = "button1";
             button1.Size = new System.Drawing.Size(75, 23);
             button1.TabIndex = 18;
-            button1.Text = "Chancel";
+            button1.Text = "Abbrechen";
             button1.UseVisualStyleBackColor = true;
             button1.Click += button1_Click;
             // 
@@ -257,7 +257,7 @@
             Controls.Add(tableLayoutPanel1);
             MinimumSize = new System.Drawing.Size(193, 400);
             Name = "NewProj_Form";
-            Text = "NewProj_Form";
+            Text = "Neues Projekt";
             tableLayoutPanel1.ResumeLayout(false);
             tableLayoutPanel1.PerformLayout();
             ResumeLayout(false);

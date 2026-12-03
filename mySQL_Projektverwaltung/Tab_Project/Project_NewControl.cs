@@ -20,6 +20,12 @@ namespace mySQL_Projektverwaltung.Tab_Project
 
         private void bt_new_Click(object sender, EventArgs e)
         {
+            StartNewProject();
+        }
+
+        /// <summary>Öffnet den Dialog "Neues Projekt" (auch per Strg+N erreichbar).</summary>
+        public void StartNewProject()
+        {
             var form = new NewProj_Form();
             var result = form.ShowDialog();
             if (result == DialogResult.OK)

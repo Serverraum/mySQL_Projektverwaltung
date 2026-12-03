@@ -76,7 +76,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 folderprev = cf.FolderRegex(Settings.Instance.ProjFolder.ProjRegex, projID);
                 //check if created; On Error Do Nothing, Else LoadFiles
                 //Check RootDirectory
-                if (!Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { MessageBox.Show("Top Project Directory nonexistent! \r\n \r\n Change Topdir? \r\n Chancel?"); return; }
+                if (!Directory.Exists(Settings.Instance.ProjFolder.MainFolder)) { MessageBox.Show("Der Projekt-Überordner existiert nicht.\r\nBitte unter Einstellungen den Pfad prüfen.", "Projektordner", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
                 //Check Proj-Subdir
                 if (!Directory.Exists(Settings.Instance.ProjFolder.MainFolder + System.IO.Path.DirectorySeparatorChar + folderprev))
                 { tb_folder.Text = ""; return; };

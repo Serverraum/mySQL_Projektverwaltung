@@ -29,20 +29,41 @@ namespace mySQL_Projektverwaltung
         {
             using (var dlg = new FolderBrowserDialog())
             {
-                dlg.InitialDirectory = Directory.Exists(Settings.Instance.ProjFolder.MainFolder) ? Settings.Instance.ProjFolder.MainFolder : @"C:\";
-                dlg.Description = "Select Main Project Folder";
+                dlg.InitialDirectory = Directory.Exists(tb_folder.Text) ? tb_folder.Text : (Directory.Exists(Settings.Instance.ProjFolder.MainFolder) ? Settings.Instance.ProjFolder.MainFolder : @"C:\");
+                dlg.Description = "Hauptordner für die Projektordner auswählen";
                 dlg.UseDescriptionForTitle = true;
                 if (dlg.ShowDialog() == DialogResult.OK)
                 {
-                    Settings.Instance.ProjFolder.MainFolder = dlg.SelectedPath;
-                    tb_folder.Text = Settings.Instance.ProjFolder.MainFolder;
+                    // Erst mit "Speichern" übernehmen
+                    tb_folder.Text = dlg.SelectedPath;
                 }
             }
         }
 
         private void bt_save_Click(object sender, EventArgs e)
         {
-            Settings.Instance.ProjFolder.ProjRegex = tb_regex.Text;
+            string pattern = tb_regex.Text.Trim();
+            if (pattern.Length == 0)
+            {
+                MessageBox.Show("Bitte ein Muster für die Projektordner eingeben, z. B. \"Projekt[n3]\".", "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!Directory.Exists(tb_folder.Text))
+            {
+                if (MessageBox.Show("Der Hauptordner \"" + tb_folder.Text + "\" existiert nicht (oder ist nicht erreichbar). Trotzdem speichern?",
+                    "Einstellungen", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { return; }
+            }
+            Settings.Instance.ProjFolder.MainFolder = tb_folder.Text;
+            Settings.Instance.ProjFolder.ProjRegex = pattern;
+            try
+            {
+                DbConnParam.DbConn.Instance.connSaveParam(); // sofort sichern, nicht erst beim Beenden
+                Status.Set("Ordner-Einstellungen gespeichert (gilt für neu angelegte Projektordner)");
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
         }
 
         private void tb_regex_TextChanged(object sender, EventArgs e)
@@ -52,7 +73,7 @@ namespace mySQL_Projektverwaltung
             string regextext = tb_regex.Text;
             
 
-            lb_regex.Text = FolderRegex(regextext, textprojID); //Add true for Debug
+            lb_regex.Text = "Vorschau für Projekt 12: " + FolderRegex(regextext, textprojID); //Add true for Debug
 
 
         }

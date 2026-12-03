@@ -1,4 +1,6 @@
 ﻿using System;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace mySQL_Projektverwaltung
@@ -8,7 +10,26 @@ namespace mySQL_Projektverwaltung
         public SettingsControl()
         {
             InitializeComponent();
+
+            // Lesbare Platzhalter und Passwort-Knopf
+            tb_server.PlaceholderText = "z. B. localhost";
+            tb_database.PlaceholderText = "Datenbankname";
+            tb_uid.PlaceholderText = "Benutzername";
+            tb_pwd.PlaceholderText = "Passwort";
+            bt_showPWD.Text = "\U0001F441";
+            new ToolTip().SetToolTip(bt_showPWD, "Passwort anzeigen/verbergen");
+            Button_SetDB.Text = "Datei…";
+            Button_SetDB.Size = new System.Drawing.Size(55, 22);
+
+            btTest.Text = "Verbindung testen";
+            btTest.Location = new System.Drawing.Point(22, 269);
+            btTest.Size = new System.Drawing.Size(120, 27);
+            btTest.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            btTest.Click += (s, e) => ApplySettings(false);
+            Controls.Add(btTest);
         }
+
+        private readonly Button btTest = new Button();
 
         private void rb_SQLite_CheckedChanged(object sender, EventArgs e)
         {
@@ -68,45 +89,38 @@ namespace mySQL_Projektverwaltung
         /*###########################-------------------###############################*/
         private void Button_SetDB_Click(object sender, EventArgs e)
         {
-
-            OpenFileDialog openFileDialog1 = new OpenFileDialog
+            using (OpenFileDialog dlg = new OpenFileDialog
             {
-                InitialDirectory = @"C:\",
-                Title = "Browse SQLite Files",
-
+                Title = "SQLite-Datenbank auswählen",
                 CheckFileExists = true,
                 CheckPathExists = true,
-
                 DefaultExt = "db",
-                Filter = "SQLite files (*.sqlite;*.db;*.sqlite3;*.db3)|*.sqlite;*.db;*.sqlite3;*.db3|All Files|*",
-                FilterIndex = 4,
+                Filter = "SQLite-Dateien (*.sqlite;*.db;*.sqlite3;*.db3)|*.sqlite;*.db;*.sqlite3;*.db3|Alle Dateien|*",
+                FilterIndex = 1,
                 RestoreDirectory = true,
-            };
-
-            if (openFileDialog1.ShowDialog() == DialogResult.OK)
+            })
             {
-                tb_DB_File.Text = openFileDialog1.FileName;
-
-                DbConnParam.DbConn.Instance.connParamNewSQLite(openFileDialog1.FileName);
-                /*config = new DatabaseConfig
+                string current = tb_DB_File.Text;
+                if (!string.IsNullOrEmpty(current) && Directory.Exists(Path.GetDirectoryName(current) ?? ""))
                 {
-                    // Beispiel-Pfad zur SQLite-Datenbank
-                    DatabasePath = @"Data Source=" + openFileDialog1.FileName + @";version=3" //"C:\\path\\to\\your-database.db"
-                };
-
-                // Serialisiere und speichere die Standardkonfiguration
-                string defaultConfigJson = JsonSerializer.Serialize(config);
-                File.WriteAllText(Main.configFilePath, defaultConfigJson);*/
+                    dlg.InitialDirectory = Path.GetDirectoryName(current);
+                }
+                // Erst mit "Speichern" (nach Verbindungsprüfung) wird die Auswahl übernommen.
+                if (dlg.ShowDialog() == DialogResult.OK) { tb_DB_File.Text = dlg.FileName; }
             }
+        }
+
+        /// <summary>Pfad aus dem gespeicherten Verbindungstext "Data Source=...;version=3" (leer, wenn keiner gesetzt ist).</summary>
+        private static string SQLitePathFromConnection(string connection)
+        {
+            if (string.IsNullOrEmpty(connection)) { return ""; }
+            Match m = Regex.Match(connection, @"^Data Source=(?<p>.*?)(;version=3)?$", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups["p"].Value : "";
         }
 
         private void SettingsControl_Load(object sender, EventArgs e)
         {
-            //Load SQLite-String
-            string SQLiteConn = DbConnParam.DbConn.Instance.connParamGetSQLite();
-            if (!(SQLiteConn is null) && SQLiteConn.Length > 22) { tb_DB_File.Text = SQLiteConn.Substring(12, (SQLiteConn.Length - 22)); } else { tb_DB_File.Text = ""; };
-
-            //Load MySQL-String + DbType; Also check, if data is not null
+            tb_DB_File.Text = SQLitePathFromConnection(DbConnParam.DbConn.Instance.connParamGetSQLite());
 
             DbConnParam.MySQLParam mySQLParam = DbConnParam.DbConn.Instance.connParamGetMySQL();
             if (!(mySQLParam.mySQL_Addr is null)) { tb_server.Text = mySQLParam.mySQL_Addr; };
@@ -123,11 +137,96 @@ namespace mySQL_Projektverwaltung
 
         private void bt_Save_Click(object sender, EventArgs e)
         {
-            DbConnParam.DbConn.Instance.connParamNewSQLite(tb_DB_File.Text);
-            DbConnParam.DbConn.Instance.connParamNewMySQL(tb_server.Text, tb_database.Text, tb_uid.Text, tb_pwd.Text);
-            //Set Database-Type
-            if (rb_SQLite.Checked) { DbConnParam.DbConn.Instance.connParamNewDbType(1); } else if (rb_mySQL.Checked) { DbConnParam.DbConn.Instance.connParamNewDbType(2); }
+            ApplySettings(true);
+        }
 
+        /// <summary>
+        /// Prüft die Eingaben, probiert die Verbindung aus und übernimmt die Einstellungen nur, wenn sie funktionieren.
+        /// Bei einem Fehler (oder beim reinen Testen) bleiben die bisherigen Einstellungen unverändert.
+        /// </summary>
+        private void ApplySettings(bool keep)
+        {
+            int type = rb_SQLite.Checked ? 1 : rb_mySQL.Checked ? 2 : 0;
+            if (type == 0)
+            {
+                MessageBox.Show("Bitte zuerst den Datenbanktyp wählen (SQLite oder mySQL).", "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (type == 1)
+            {
+                if (string.IsNullOrWhiteSpace(tb_DB_File.Text) || !File.Exists(tb_DB_File.Text))
+                {
+                    MessageBox.Show("Die SQLite-Datei wurde nicht gefunden. Bitte über \"Datei…\" auswählen.", "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(tb_server.Text) || string.IsNullOrWhiteSpace(tb_database.Text) || string.IsNullOrWhiteSpace(tb_uid.Text))
+            {
+                MessageBox.Show("Bitte Server, Datenbank und Benutzername angeben.", "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            DbConnParam p = Settings.Instance.DbConnParam;
+            int oldType = p.DbType;
+            string oldSqlite = p.SQLiteAddr, oldAddr = p.mySQL_Addr, oldDat = p.mySQL_Dat, oldUid = p.mySQL_UID, oldPwd = p.mySQL_PWD;
+            Cursor old = Cursor;
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                DbConnParam.DbConn.Instance.connClose();
+                p.DbType = type;
+                if (type == 1) { p.SQLiteAddr = @"Data Source=" + tb_DB_File.Text.Trim() + @";version=3"; }
+                else
+                {
+                    p.mySQL_Addr = tb_server.Text.Trim();
+                    p.mySQL_Dat = tb_database.Text.Trim();
+                    p.mySQL_UID = tb_uid.Text.Trim();
+                    p.mySQL_PWD = tb_pwd.Text;
+                }
+                DbConnParam.DbConn.Instance.connOpen(); // wirft bei Fehlern
+            }
+            catch (Exception ex)
+            {
+                RestoreOld(p, oldType, oldSqlite, oldAddr, oldDat, oldUid, oldPwd);
+                Cursor = old;
+                MessageBox.Show("Die Verbindung zur Datenbank ist fehlgeschlagen. Die bisherigen Einstellungen bleiben unverändert.\r\n\r\n" + ex.Message,
+                    "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            Cursor = old;
+
+            if (!keep)
+            {
+                RestoreOld(p, oldType, oldSqlite, oldAddr, oldDat, oldUid, oldPwd);
+                MessageBox.Show("Verbindung erfolgreich.", "Verbindung testen", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                DbConnParam.DbConn.Instance.connSaveParam();
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+                return;
+            }
+            Status.Set("Datenbank-Einstellungen gespeichert");
+            // Alle Listen und Tabs kommen jetzt evtl. aus einer anderen Datenbank.
+            AppEvents.RaiseProjectListChanged();
+            AppEvents.RaiseLsAgChanged(null, null);
+            MessageBox.Show("Verbindung erfolgreich, Einstellungen gespeichert.", "Einstellungen", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private static void RestoreOld(DbConnParam p, int type, string sqlite, string addr, string dat, string uid, string pwd)
+        {
+            p.DbType = type;
+            p.SQLiteAddr = sqlite;
+            p.mySQL_Addr = addr;
+            p.mySQL_Dat = dat;
+            p.mySQL_UID = uid;
+            p.mySQL_PWD = pwd;
+            try { DbConnParam.DbConn.Instance.connClose(); } catch (Exception) { }
         }
     }
 }

@@ -57,19 +57,17 @@
             LS_name.Name = "LS_name";
             LS_name.Size = new System.Drawing.Size(50, 21);
             LS_name.TabIndex = 17;
-            LS_name.Text = "Chair";
+            LS_name.Text = "Lehrstuhl";
             // 
             // Uebersicht_AG
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            AutoSize = true;
             Controls.Add(dataGridView1);
             Controls.Add(LS_name);
             MinimumSize = new System.Drawing.Size(120, 60);
             Name = "Uebersicht_AG";
             Size = new System.Drawing.Size(121, 62);
-            Load += Uebersicht_AG_Load;
             ((System.ComponentModel.ISupportInitialize)dataGridView1).EndInit();
             ResumeLayout(false);
             PerformLayout();

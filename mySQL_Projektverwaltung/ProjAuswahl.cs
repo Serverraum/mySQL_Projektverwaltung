@@ -26,6 +26,8 @@ namespace mySQL_Projektverwaltung
         {
             InitializeComponent();
             AppEvents.ProjectListChanged += OnProjectListChanged;
+            treeView1.AfterExpand += (s, e) => FitWidthToContent();
+            treeView1.AfterCollapse += (s, e) => FitWidthToContent();
             FormClosed += (s, e) => AppEvents.ProjectListChanged -= OnProjectListChanged;
         }
 
@@ -101,6 +103,43 @@ namespace mySQL_Projektverwaltung
                 yearNode.Nodes.Add(projectNode);
             }
             if (treeView.Nodes.Count > 0) { treeView.Nodes[0].Expand(); }
+            FitWidthToContent();
+        }
+
+        /// <summary>
+        /// Stellt die Fensterbreite auf den längsten sichtbaren Eintrag ein (die Breite ist nicht frei verstellbar,
+        /// sondern folgt dem Inhalt). Obergrenze: 60 % der Arbeitsfläche des Bildschirms.
+        /// </summary>
+        private void FitWidthToContent()
+        {
+            if (IsDisposed) { return; }
+            int widest = 0;
+            Font defaultFont = treeView1.Font;
+            void Visit(TreeNodeCollection nodes)
+            {
+                foreach (TreeNode node in nodes)
+                {
+                    Font f = node.NodeFont ?? defaultFont;
+                    int w = TextRenderer.MeasureText(node.Text ?? "", f, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Width
+                            + (node.Level + 1) * treeView1.Indent;
+                    if (w > widest) { widest = w; }
+                    if (node.IsExpanded) { Visit(node.Nodes); }
+                }
+            }
+            Visit(treeView1.Nodes);
+
+            // Rand der Liste, Scrollbalken und etwas Luft rechts vom Text.
+            int clientWidth = widest + SystemInformation.VerticalScrollBarWidth + 16 + treeView1.Left * 2;
+            int formWidth = clientWidth + (Width - ClientSize.Width);
+            int cap = (int)(Screen.FromControl(this).WorkingArea.Width * 0.6);
+            formWidth = Math.Max(180, Math.Min(formWidth, cap));
+
+            // Reihenfolge, damit Minimum nie größer als Maximum wird.
+            int minH = MinimumSize.Height, maxH = MaximumSize.Height;
+            MinimumSize = new Size(0, minH);
+            MaximumSize = new Size(formWidth, maxH);
+            MinimumSize = new Size(formWidth, minH);
+            if (Width != formWidth) { Width = formWidth; }
         }
 
         private TreeNode FindOrCreateNode(TreeNodeCollection nodes, string key, string text, object tag)

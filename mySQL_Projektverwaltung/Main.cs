@@ -41,9 +41,9 @@ namespace mySQL_Projektverwaltung
             QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
             InitializeComponent();
             DbConnParam.DbConn.Instance.connLoadParam();
-            ApplySplitterPercent(splitContainer_horiz_right, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider1);
-            ApplySplitterPercent(splitContainer_mid_horiz, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider2);
-            ApplySplitterPercent(splitContainer_right_vert, mySQL_Projektverwaltung.Settings.Instance.MainSlider.Slider3);
+            // Fenstergröße/-position sofort, die Teiler erst in OnShown: Erst dann haben die verschachtelten
+            // Container ihre endgültige Größe (im Konstruktor galten noch die Designer-Maße).
+            WindowPlacement.Restore(this, mySQL_Projektverwaltung.Settings.Instance.MainWindow);
             project_PrintControl1.CreateDocumentProj += Project_PrintControl1_CreateDocumentProj;
             project_DetailsControl1.SaveStateChanged += ProjectSaveStateChanged;
             project_MainControl1.UpdateProj += UpdateProj;
@@ -104,6 +104,23 @@ namespace mySQL_Projektverwaltung
         }
 
 
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ApplySavedSplitters();
+        }
+
+        /// <summary>Teiler von außen nach innen setzen und dazwischen das Layout abschließen, damit die inneren Container ihre neue Größe kennen.</summary>
+        private void ApplySavedSplitters()
+        {
+            MainSlider slider = mySQL_Projektverwaltung.Settings.Instance.MainSlider ?? new MainSlider();
+            ApplySplitterPercent(splitContainer_horiz_right, slider.Slider1);
+            PerformLayout();
+            ApplySplitterPercent(splitContainer_mid_horiz, slider.Slider2);
+            PerformLayout();
+            ApplySplitterPercent(splitContainer_right_vert, slider.Slider3);
+        }
 
         /// <summary>
         /// Setzt den Teiler eines SplitContainers anhand eines Prozentwerts (0-100).
@@ -239,6 +256,11 @@ namespace mySQL_Projektverwaltung
         private void Main_FormClosed(object sender, FormClosedEventArgs e)
         {
 
+            WindowPlacement.Capture(this, mySQL_Projektverwaltung.Settings.Instance.MainWindow);
+            if (projAuswahl != null && !projAuswahl.IsDisposed)
+            {
+                WindowPlacement.Capture(projAuswahl, mySQL_Projektverwaltung.Settings.Instance.ProjAuswahlWindow);
+            }
             // Im minimierten Zustand (oder bei Größe 0) wären die Prozentwerte unbrauchbar bzw. es gäbe eine Division durch 0.
             if (this.WindowState != FormWindowState.Minimized)
             {

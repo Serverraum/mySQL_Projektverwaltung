@@ -172,7 +172,9 @@ namespace mySQL_Projektverwaltung
                     /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
                     Settings.Instance.DbConnParam = settings.DbConnParam;
                     Settings.Instance.ProjFolder = settings.ProjFolder;
-                    Settings.Instance.MainSlider = settings.MainSlider;
+                    if (settings.MainSlider != null) { Settings.Instance.MainSlider = settings.MainSlider; }
+                    if (settings.MainWindow != null) { Settings.Instance.MainWindow = settings.MainWindow; }
+                    if (settings.ProjAuswahlWindow != null) { Settings.Instance.ProjAuswahlWindow = settings.ProjAuswahlWindow; }
                     connOpen();
                 }
                 catch (FileNotFoundException)

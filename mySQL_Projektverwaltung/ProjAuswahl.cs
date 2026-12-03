@@ -25,10 +25,15 @@ namespace mySQL_Projektverwaltung
         public ProjAuswahl()
         {
             InitializeComponent();
+            WindowPlacement.Restore(this, Settings.Instance.ProjAuswahlWindow);
             AppEvents.ProjectListChanged += OnProjectListChanged;
             treeView1.AfterExpand += (s, e) => FitWidthToContent();
             treeView1.AfterCollapse += (s, e) => FitWidthToContent();
-            FormClosed += (s, e) => AppEvents.ProjectListChanged -= OnProjectListChanged;
+            FormClosed += (s, e) =>
+            {
+                AppEvents.ProjectListChanged -= OnProjectListChanged;
+                WindowPlacement.Capture(this, Settings.Instance.ProjAuswahlWindow);
+            };
         }
 
         private void OnProjectListChanged()

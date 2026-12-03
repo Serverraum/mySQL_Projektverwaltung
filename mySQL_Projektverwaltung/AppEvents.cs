@@ -14,6 +14,15 @@ namespace mySQL_Projektverwaltung
         /// <summary>Ein Projekt soll im Hauptfenster geladen werden.</summary>
         public static event Action<long> ProjectSelected;
 
+        /// <summary>Die Arbeitsstunden eines Projekts haben sich geändert oder wurden geladen (Projekt-ID).</summary>
+        public static event Action<long> ProjectHoursChanged;
+
+        public static void RaiseProjectHoursChanged(long projID)
+        {
+            Action<long> handler = ProjectHoursChanged;
+            if (handler != null) { handler(projID); }
+        }
+
         public static void RaiseProjectListChanged()
         {
             Action handler = ProjectListChanged;

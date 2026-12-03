@@ -30,9 +30,57 @@ namespace mySQL_Projektverwaltung.Tab_Project
         public long projID = 0;
         DataTable dtProj = new DataTable();
 
+        private System.Windows.Forms.Label lbInfo; // Stundensumme und "zuletzt geändert" am unteren Rand
+
         public Project_MainControl()
         {
             InitializeComponent();
+
+            lbInfo = new System.Windows.Forms.Label
+            {
+                Dock = System.Windows.Forms.DockStyle.Bottom,
+                AutoSize = false,
+                Height = 38,
+                Padding = new System.Windows.Forms.Padding(6, 0, 0, 0),
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+                ForeColor = System.Drawing.SystemColors.GrayText,
+                Text = ""
+            };
+            Controls.Add(lbInfo); // höherer Index als groupBox1 (Fill): dockt zuerst unten, der Rest bleibt für die Gruppe
+
+            Action<long> hoursChanged = id => { if (id == projID) { UpdateInfoLabel(); } };
+            AppEvents.ProjectHoursChanged += hoursChanged;
+            Disposed += (s, e) => AppEvents.ProjectHoursChanged -= hoursChanged;
+        }
+
+        /// <summary>Zeigt die Gesamtstunden des Projekts und den Zeitpunkt der letzten Änderung (proj.datechanged) an.</summary>
+        private void UpdateInfoLabel()
+        {
+            try
+            {
+                string hours = "";
+                if (projID > 0)
+                {
+                    DbConnParam.DbConn.Instance.DbAddCmd("SELECT COALESCE(SUM(time_h), 0), COUNT(*) FROM projTime WHERE projID=@projID");
+                    DbConnParam.DbConn.Instance.CmdAddParam("@projID", projID);
+                    DataTable dt = DbConnParam.DbConn.Instance.DbGetDataTable();
+                    if (dt.Rows.Count > 0)
+                    {
+                        decimal sum = Convert.ToDecimal(dt.Rows[0][0], CultureInfo.InvariantCulture);
+                        hours = "Stunden gesamt: " + TimeUtil.FormatHours(sum) + " h (" + dt.Rows[0][1] + " Einträge)";
+                    }
+                }
+                string changed = "";
+                if (loadedDateChanged is DateTime)
+                {
+                    changed = "Zuletzt geändert: " + ((DateTime)loadedDateChanged).ToString("dd.MM.yyyy HH:mm", CultureInfo.CurrentCulture);
+                }
+                lbInfo.Text = hours + (hours.Length > 0 && changed.Length > 0 ? "\r\n" : "") + changed;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Projektkopf: Zusammenfassung nicht ladbar: " + ex.Message);
+            }
         }
 
         public void ReLoad_Project_MainControl(long projId)
@@ -65,6 +113,7 @@ namespace mySQL_Projektverwaltung.Tab_Project
                 if (dtProj.Rows.Count == 0) { Status.Set("Projekt " + projID + " nicht gefunden"); return; }
                 // Zeitstempel merken, um beim Speichern zwischenzeitliche Änderungen anderer zu erkennen
                 loadedDateChanged = dtProj.Columns.Contains("datechanged") ? dtProj.Rows[0]["datechanged"] : null;
+                UpdateInfoLabel();
                 string projDate = dtProj.Rows[0][1].ToString();
                 string projLSID = dtProj.Rows[0][2].ToString();
                 string projAGID = dtProj.Rows[0][3].ToString();

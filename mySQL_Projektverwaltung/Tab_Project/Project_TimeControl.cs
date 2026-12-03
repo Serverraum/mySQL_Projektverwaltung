@@ -445,6 +445,7 @@ namespace mySQL_Projektverwaltung
                 }
             }
             lbSum.Text = "Summe: " + TimeUtil.FormatHours(sum) + " h  (" + count + (count == 1 ? " Eintrag)" : " Einträge)");
+            AppEvents.RaiseProjectHoursChanged((long)projID); // Projektkopf aktualisieren
         }
     }
 }

@@ -54,7 +54,6 @@ namespace mySQL_Projektverwaltung
             | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
             this.panPictures.AutoScroll = true;
-            this.panPictures.AutoSize = true;
             this.panPictures.BackColor = System.Drawing.Color.White;
             this.panPictures.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
             this.panPictures.ContextMenuStrip = this.ctxPictures;

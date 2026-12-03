@@ -17,6 +17,15 @@ namespace mySQL_Projektverwaltung
         /// <summary>Die Arbeitsstunden eines Projekts haben sich geändert oder wurden geladen (Projekt-ID).</summary>
         public static event Action<long> ProjectHoursChanged;
 
+        /// <summary>Lehrstühle/Arbeitsgruppen wurden geändert (Parameter: LSID und AGID, die danach angezeigt werden sollen; null = egal).</summary>
+        public static event Action<string, string> LsAgChanged;
+
+        public static void RaiseLsAgChanged(string lsId, string agId)
+        {
+            Action<string, string> handler = LsAgChanged;
+            if (handler != null) { handler(lsId, agId); }
+        }
+
         public static void RaiseProjectHoursChanged(long projID)
         {
             Action<long> handler = ProjectHoursChanged;

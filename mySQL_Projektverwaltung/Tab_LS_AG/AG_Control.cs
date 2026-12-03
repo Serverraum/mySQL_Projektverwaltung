@@ -16,8 +16,14 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
         public AG_Control()
         {
             InitializeComponent();
+            btRemoveAG.AutoSize = true;
+            btRemoveAG.Text = "Arbeitsgruppe entfernen…";
+            btRemoveAG.Margin = new Padding(3, 12, 3, 3);
+            btRemoveAG.Click += (s, e) => RemoveAG();
+            flowLayoutPanel1.Controls.Add(btRemoveAG);
         }
 
+        readonly System.Windows.Forms.Button btRemoveAG = new System.Windows.Forms.Button();
         bool newAG = false;
 
         public void AG_Control_Load(object sender, EventArgs e)
@@ -58,6 +64,8 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
 
             tb_AG.Text = dt.Rows[0][2].ToString();
             cb_extra_bill.Checked = Convert.ToBoolean(dt.Rows[0][6]);
+            btRemoveAG.Visible = true;
+            btRemoveAG.Enabled = !LsAgHelper.IsRemoved(dt.Rows[0][4]);
 
         }
 
@@ -75,6 +83,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             }
 
             newAG = true;
+            btRemoveAG.Visible = false;
 
             dtp_datecreated.Value = DateTime.Now;
             //dtp_dateremoved.Value = DateTime.Now;
@@ -118,56 +127,104 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
 
         private void bt_saveAG_Click(object sender, EventArgs e)
         {
-            if (newAG == true)
+            string name = tb_AG.Text.Trim();
+            if (name.Length == 0)
             {
-                string sql = @"INSERT INTO ag (LSID, AG, datecreated, dateremoved, extra_bill) VALUES (@lsid, @ag, @datecreated, @dateremoved, @extra_bill )";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@extra_bill", cb_extra_bill.Checked);
+                MessageBox.Show("Bitte einen Namen für die Arbeitsgruppe eingeben.", "Arbeitsgruppe speichern", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!cb_removed_null.Checked && dtp_dateremoved.Value.Date < dtp_datecreated.Value.Date)
+            {
+                MessageBox.Show("Das Enddatum liegt vor dem Ernennungsdatum.", "Arbeitsgruppe speichern", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                // Gleicher Name im selben Lehrstuhl schon vorhanden?
+                DbConnParam.DbConn.Instance.DbAddCmd("SELECT COUNT(*) FROM ag WHERE LSID=@lsid AND AG=@ag AND AGID<>@agid");
                 DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
-                DbConnParam.DbConn.Instance.CmdAddParam("@ag", tb_AG.Text);
-                string DateTimeString = dtp_datecreated.Value.ToString("s");
-                DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
+                DbConnParam.DbConn.Instance.CmdAddParam("@ag", name);
+                DbConnParam.DbConn.Instance.CmdAddParam("@agid", newAG ? "0" : this.Name.ToString());
+                int dup;
+                if (int.TryParse(DbConnParam.DbConn.Instance.DbScalarString("0"), out dup) && dup > 0
+                    && MessageBox.Show("In diesem Lehrstuhl gibt es schon eine Arbeitsgruppe \"" + name + "\". Trotzdem speichern?",
+                        "Arbeitsgruppe speichern", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 {
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DBNull.Value);
+                    return;
                 }
-                else
+
+                object removed = cb_removed_null.Checked ? (object)DBNull.Value : dtp_dateremoved.Value.ToString("s");
+                string agId;
+                if (newAG)
                 {
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dtp_dateremoved.Value.ToString("s"));
-                }
-                int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-                if (i == 1)
-                {
+                    string sql = @"INSERT INTO ag (LSID, AG, datecreated, dateremoved, extra_bill) VALUES (@lsid, @ag, @datecreated, @dateremoved, @extra_bill )";
+                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@extra_bill", cb_extra_bill.Checked);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
+                    DbConnParam.DbConn.Instance.CmdAddParam("@ag", name);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", dtp_datecreated.Value.ToString("s"));
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", removed);
+                    int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                    if (i != 1) { return; }
                     // Sonst würde ein zweiter Klick auf "Speichern" denselben Eintrag nochmal anlegen.
                     newAG = false;
-                }
-            }
-            else
-            {
-                string sql = "UPDATE ag set AG=@ag, LSID=@lsid, datecreated=@datecreated, dateremoved=@dateremoved, extra_bill=@extra_bill WHERE AGID= @agid";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@extra_bill", cb_extra_bill.Checked);
-                DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
-                DbConnParam.DbConn.Instance.CmdAddParam("@agid", this.Name.ToString());
-                DbConnParam.DbConn.Instance.CmdAddParam("@ag", tb_AG.Text);
-                string DateTimeString = dtp_datecreated.Value.ToString("s");
-                DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
-                {
-                    DateTimeString = dtp_dateremoved.Value.ToString("s");
-                    DBNull dbNullValue = DBNull.Value;
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dbNullValue);
+                    agId = DbConnParam.DbConn.Instance.DbLastInsertId().ToString();
+                    this.Name = agId;
                 }
                 else
                 {
-                    DateTimeString = dtp_dateremoved.Value.ToString("s");
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DateTimeString);
+                    string sql = "UPDATE ag set AG=@ag, LSID=@lsid, datecreated=@datecreated, dateremoved=@dateremoved, extra_bill=@extra_bill WHERE AGID= @agid";
+                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@extra_bill", cb_extra_bill.Checked);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
+                    DbConnParam.DbConn.Instance.CmdAddParam("@agid", this.Name.ToString());
+                    DbConnParam.DbConn.Instance.CmdAddParam("@ag", name);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", dtp_datecreated.Value.ToString("s"));
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", removed);
+                    DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                    agId = this.Name.ToString();
                 }
-                DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-            };
+                Status.Set("Arbeitsgruppe \"" + name + "\" gespeichert");
+                AppEvents.RaiseLsAgChanged(this.Tag.ToString(), agId);
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
+        }
 
-            //Update the parent form to reflect changes
-            //this.Parent.;
+        /// <summary>
+        /// "Entfernen" löscht nichts: Die Arbeitsgruppe bekommt das heutige Enddatum. Projekte und Stunden
+        /// bleiben erhalten, sie ist nur für neue Projekte nicht mehr wählbar.
+        /// </summary>
+        private void RemoveAG()
+        {
+            if (newAG) { return; }
+            try
+            {
+                string name = tb_AG.Text;
+                int projects = LsAgHelper.Count("SELECT COUNT(*) FROM proj WHERE AGID=@id", "@id", this.Name.ToString());
+                DialogResult answer = MessageBox.Show(
+                    "Arbeitsgruppe \"" + name + "\" entfernen?\r\n\r\n" +
+                    "Sie wird nicht aus der Datenbank gelöscht, sondern erhält heute als Enddatum. " +
+                    "Bestehende Projekte" + (projects > 0 ? " (" + projects + ")" : "") + " und Stunden bleiben unverändert erhalten; " +
+                    "neuen Projekten kann die Arbeitsgruppe danach nicht mehr zugeordnet werden.\r\n\r\n" +
+                    "Rückgängig machen: \"Noch aktiv / kein Enddatum\" anhaken und speichern.",
+                    "Arbeitsgruppe entfernen", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                if (answer != DialogResult.Yes) { return; }
+
+                DbConnParam.DbConn.Instance.DbAddCmd("UPDATE ag SET dateremoved=@d WHERE AGID=@agid");
+                DbConnParam.DbConn.Instance.CmdAddParam("@d", LsAgHelper.NowIso());
+                DbConnParam.DbConn.Instance.CmdAddParam("@agid", this.Name.ToString());
+                DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                Status.Set("Arbeitsgruppe \"" + name + "\" entfernt");
+                AppEvents.RaiseLsAgChanged(this.Tag.ToString(), this.Name.ToString());
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
         }
 
     }

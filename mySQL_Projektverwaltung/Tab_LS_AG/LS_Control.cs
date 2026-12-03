@@ -17,8 +17,40 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
         public LS_Control()
         {
             InitializeComponent();
+            btRemoveLS.AutoSize = true;
+            btRemoveLS.Text = "Lehrstuhl entfernen…";
+            btRemoveLS.Margin = new Padding(3, 12, 3, 3);
+            btRemoveLS.Click += (s, e) => RemoveLS();
+            flowLayoutPanel1.Controls.Add(btRemoveLS);
+            flowLayoutPanel1.Controls.SetChildIndex(btRemoveLS, flowLayoutPanel1.Controls.GetChildIndex(bt_saveLS) + 1);
         }
+
+        readonly System.Windows.Forms.Button btRemoveLS = new System.Windows.Forms.Button();
         bool newLS = false;
+        bool tabsBuilt = false;
+        string pendingAgId = null;
+
+        /// <summary>Wählt nach dem Neuaufbau die Arbeitsgruppe mit dieser AGID aus (ggf. erst, wenn die Tabs geladen sind).</summary>
+        public void SelectAG(string agId)
+        {
+            pendingAgId = agId;
+            if (tabsBuilt) { ApplyPendingAg(); }
+        }
+
+        private void ApplyPendingAg()
+        {
+            if (pendingAgId == null) { return; }
+            foreach (TabPage tp in tabControl1.TabPages)
+            {
+                if (tp.Tag != null && tp.Tag.ToString() == pendingAgId)
+                {
+                    pendingAgId = null;
+                    if (tabControl1.SelectedTab != tp) { tabControl1.SelectedTab = tp; }
+                    return;
+                }
+            }
+            pendingAgId = null;
+        }
         public void LS_Control_Load(object sender, EventArgs e)
         {
 
@@ -56,6 +88,8 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             }
 
             tb_LS.Text = dt.Rows[0][1].ToString();
+            btRemoveLS.Visible = true;
+            btRemoveLS.Enabled = !LsAgHelper.IsRemoved(dt.Rows[0][3]);
 
 
 
@@ -80,7 +114,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             foreach (DataRow dr in dt.Rows)
             {
 
-                tpo = new TabPage(dr[2].ToString());
+                tpo = new TabPage(dr[2].ToString() + (LsAgHelper.IsRemoved(dr[4]) ? " (entfernt)" : ""));
                 tpo.Tag = dr[0].ToString();
                 tabControl1.TabPages.Add(tpo);
 
@@ -96,7 +130,10 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             tpo.Name = "0";
             tpo.Tag = this.Tag.ToString();
             tabControl1.TabPages.Add(tpo);
+            tabControl1.Selecting -= tabControl1_Selecting;
             tabControl1.Selecting += new TabControlCancelEventHandler(tabControl1_Selecting);
+            tabsBuilt = true;
+            ApplyPendingAg();
             //int c = ListRowCount[0];
             //i = ListRowCount.Count;
 
@@ -121,6 +158,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             }
 
             newLS = true;
+            btRemoveLS.Visible = false;
 
             dtp_datecreated.Value = DateTime.Now;
             //dtp_dateremoved.Value = DateTime.Now;
@@ -139,6 +177,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             tabControl1.TabPages.Clear();
             tabControl1.TabPages.Add(tpo);
 
+            tabControl1.Selecting -= tabControl1_Selecting;
             tabControl1.Selecting += new TabControlCancelEventHandler(tabControl1_Selecting); //Funktioniert hier bei einem Tab nicht. Muss manuell laden
         }
 
@@ -194,46 +233,120 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
 
         private void bt_saveLS_Click(object sender, EventArgs e)
         {
-            if (newLS == true){
-                string sql = @"INSERT INTO ls (LS, datecreated, dateremoved) VALUES (@LS, @datecreated, @dateremoved)";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@ls", tb_LS.Text);
-                string DateTimeString = dtp_datecreated.Value.ToString("s");
-                DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
+            string name = tb_LS.Text.Trim();
+            if (name.Length == 0)
+            {
+                MessageBox.Show("Bitte einen Namen für den Lehrstuhl eingeben.", "Lehrstuhl speichern", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!cb_removed_null.Checked && dtp_dateremoved.Value.Date < dtp_datecreated.Value.Date)
+            {
+                MessageBox.Show("Das Enddatum liegt vor dem Ernennungsdatum.", "Lehrstuhl speichern", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                DbConnParam.DbConn.Instance.DbAddCmd("SELECT COUNT(*) FROM ls WHERE LS=@ls AND LSID<>@lsid");
+                DbConnParam.DbConn.Instance.CmdAddParam("@ls", name);
+                DbConnParam.DbConn.Instance.CmdAddParam("@lsid", newLS ? "0" : this.Tag.ToString());
+                int dup;
+                if (int.TryParse(DbConnParam.DbConn.Instance.DbScalarString("0"), out dup) && dup > 0
+                    && MessageBox.Show("Es gibt schon einen Lehrstuhl \"" + name + "\". Trotzdem speichern?",
+                        "Lehrstuhl speichern", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 {
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DBNull.Value);
+                    return;
+                }
+
+                object removed = cb_removed_null.Checked ? (object)DBNull.Value : dtp_dateremoved.Value.ToString("s");
+                string lsId;
+                if (newLS)
+                {
+                    string sql = @"INSERT INTO ls (LS, datecreated, dateremoved) VALUES (@LS, @datecreated, @dateremoved)";
+                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@ls", name);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", dtp_datecreated.Value.ToString("s"));
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", removed);
+                    int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                    if (i != 1) { return; }
+                    // Sonst würde ein zweiter Klick auf "Speichern" denselben Eintrag nochmal anlegen.
+                    newLS = false;
+                    lsId = DbConnParam.DbConn.Instance.DbLastInsertId().ToString();
+                    this.Tag = lsId;
                 }
                 else
                 {
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dtp_dateremoved.Value.ToString("s"));
+                    string sql = "UPDATE ls set LS=@ls, datecreated=@datecreated, dateremoved=@dateremoved WHERE LSID= @lsid";
+                    DbConnParam.DbConn.Instance.DbAddCmd(sql);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
+                    DbConnParam.DbConn.Instance.CmdAddParam("@ls", name);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", dtp_datecreated.Value.ToString("s"));
+                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", removed);
+                    DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                    lsId = this.Tag.ToString();
                 }
-                int i = DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-                if (i == 1)
-                {
-                    // Sonst würde ein zweiter Klick auf "Speichern" denselben Eintrag nochmal anlegen.
-                    newLS = false;
-                }
+                Status.Set("Lehrstuhl \"" + name + "\" gespeichert");
+                AppEvents.RaiseLsAgChanged(lsId, null);
             }
-            else {
-                string sql = "UPDATE ls set LS=@ls, datecreated=@datecreated, dateremoved=@dateremoved WHERE LSID= @lsid";
-                DbConnParam.DbConn.Instance.DbAddCmd(sql);
-                DbConnParam.DbConn.Instance.CmdAddParam("@lsid", this.Tag.ToString());
-                DbConnParam.DbConn.Instance.CmdAddParam("@ls", tb_LS.Text);
-                string DateTimeString = dtp_datecreated.Value.ToString("s");
-                DbConnParam.DbConn.Instance.CmdAddParam("@datecreated", DateTimeString);
-                if (cb_removed_null.Checked) // "Noch aktiv" = kein Enddatum (statt eines Platzhalter-Datums)
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
+        }
+
+        /// <summary>
+        /// "Entfernen" löscht nichts: Der Lehrstuhl (und auf Wunsch seine noch aktiven Arbeitsgruppen)
+        /// bekommt das heutige Enddatum. Projekte und Stunden bleiben erhalten.
+        /// </summary>
+        private void RemoveLS()
+        {
+            if (newLS) { return; }
+            try
+            {
+                string name = tb_LS.Text;
+                string lsId = this.Tag.ToString();
+                int projects = LsAgHelper.Count("SELECT COUNT(*) FROM proj WHERE LSID=@id", "@id", lsId);
+                int activeAgs = LsAgHelper.Count("SELECT COUNT(*) FROM ag WHERE LSID=@id AND dateremoved IS NULL", "@id", lsId);
+
+                string text = "Lehrstuhl \"" + name + "\" entfernen?\r\n\r\n" +
+                    "Er wird nicht aus der Datenbank gelöscht, sondern erhält heute als Enddatum. " +
+                    "Bestehende Projekte" + (projects > 0 ? " (" + projects + ")" : "") + " und Stunden bleiben unverändert erhalten; " +
+                    "neuen Projekten kann der Lehrstuhl danach nicht mehr zugeordnet werden.\r\n\r\n" +
+                    "Rückgängig machen: \"Noch aktiv / kein Enddatum\" anhaken und speichern.";
+
+                bool endAgs = false;
+                if (activeAgs > 0)
                 {
-                    DateTimeString = dtp_dateremoved.Value.ToString("s");
-                    DBNull dbNullValue = DBNull.Value;
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", dbNullValue);
+                    DialogResult answer = MessageBox.Show(
+                        text + "\r\n\r\nDer Lehrstuhl hat noch " + activeAgs + " aktive Arbeitsgruppe(n).\r\nSollen diese ebenfalls entfernt werden?",
+                        "Lehrstuhl entfernen", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+                    if (answer == DialogResult.Cancel) { return; }
+                    endAgs = answer == DialogResult.Yes;
                 }
-                else {
-                    DateTimeString = dtp_dateremoved.Value.ToString("s");
-                    DbConnParam.DbConn.Instance.CmdAddParam("@dateremoved", DateTimeString);
+                else if (MessageBox.Show(text, "Lehrstuhl entfernen", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    return;
                 }
+
+                string now = LsAgHelper.NowIso();
+                DbConnParam.DbConn.Instance.DbAddCmd("UPDATE ls SET dateremoved=@d WHERE LSID=@lsid");
+                DbConnParam.DbConn.Instance.CmdAddParam("@d", now);
+                DbConnParam.DbConn.Instance.CmdAddParam("@lsid", lsId);
                 DbConnParam.DbConn.Instance.DbExecuteNonQuery();
-            };
+                if (endAgs)
+                {
+                    DbConnParam.DbConn.Instance.DbAddCmd("UPDATE ag SET dateremoved=@d WHERE LSID=@lsid AND dateremoved IS NULL");
+                    DbConnParam.DbConn.Instance.CmdAddParam("@d", now);
+                    DbConnParam.DbConn.Instance.CmdAddParam("@lsid", lsId);
+                    DbConnParam.DbConn.Instance.DbExecuteNonQuery();
+                }
+                Status.Set("Lehrstuhl \"" + name + "\" entfernt");
+                AppEvents.RaiseLsAgChanged(lsId, null);
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
         }
     }
 }

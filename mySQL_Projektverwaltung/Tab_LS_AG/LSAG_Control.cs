@@ -18,6 +18,49 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
         public LSAG_Control()
         {
             InitializeComponent();
+            AppEvents.LsAgChanged += OnLsAgChanged;
+            Disposed += (s, e) => AppEvents.LsAgChanged -= OnLsAgChanged;
+        }
+
+        /// <summary>Nach Speichern/Entfernen: Tabs neu aufbauen (neue Namen, neue Einträge) und die Auswahl wiederherstellen.</summary>
+        private void OnLsAgChanged(string lsId, string agId)
+        {
+            if (IsDisposed || Disposing || !IsHandleCreated) return;
+            // Verzögert, weil der Auslöser (Knopf-Klick) in einem Tab liegt, der dabei ersetzt wird.
+            BeginInvoke(new Action(() => Reload(lsId, agId)));
+        }
+
+        private void Reload(string lsId, string agId)
+        {
+            if (IsDisposed || Disposing) return;
+            try
+            {
+                if (lsId == null && tabControl1.SelectedTab != null && tabControl1.SelectedTab.Tag != null)
+                {
+                    lsId = tabControl1.SelectedTab.Tag.ToString();
+                }
+                Load_LS();
+                foreach (TabPage tp in tabControl1.TabPages)
+                {
+                    if (lsId != null && tp.Tag != null && tp.Tag.ToString() == lsId)
+                    {
+                        if (tabControl1.SelectedTab != tp) { tabControl1.SelectedTab = tp; }
+                        if (agId != null)
+                        {
+                            foreach (Control c in tp.Controls)
+                            {
+                                LS_Control lc = c as LS_Control;
+                                if (lc != null) { lc.SelectAG(agId); }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ShowError(ex);
+            }
         }
 
         private void LSAG_Control_Load(object sender, EventArgs e)
@@ -52,8 +95,8 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             foreach (DataRow dr in dt.Rows)
             {
 
-                tpo = new TabPage(dr[1].ToString());
-                tpo.Tag = dr[0];
+                tpo = new TabPage(dr[1].ToString() + (LsAgHelper.IsRemoved(dr[3]) ? " (entfernt)" : ""));
+                tpo.Tag = dr[0].ToString();
                 tabControl1.TabPages.Add(tpo);
 
                 LS_Control ls1 = new LS_Control();
@@ -66,6 +109,7 @@ namespace mySQL_Projektverwaltung.Tab_LS_AG
             tpo = new TabPage("Neu");
             tpo.Tag = "0";
             tabControl1.TabPages.Add(tpo);
+            tabControl1.Selecting -= tabControl1_Selecting;
             tabControl1.Selecting += new TabControlCancelEventHandler(tabControl1_Selecting);
 
         }

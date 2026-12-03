@@ -24,7 +24,7 @@ namespace mySQL_Projektverwaltung
             ctxPictures.Items.Insert(0, mnuView);
             ctxPictures.Items.Insert(1, mnuSaveAs);
             ctxPictures.Items.Insert(2, new ToolStripSeparator());
-            Disposed += (s, e) => { foreach (Bitmap b in Pictures) { b.Dispose(); } Pictures.Clear(); };
+            Disposed += (s, e) => { CloseViewer(); foreach (Bitmap b in Pictures) { b.Dispose(); } Pictures.Clear(); };
         }
         private ToolStripMenuItem mnuView, mnuSaveAs;
         public double projID = 0;
@@ -54,6 +54,7 @@ namespace mySQL_Projektverwaltung
         /// <summary>Gibt alle geladenen Bitmaps frei und leert die Listen.</summary>
         private void DisposePictures()
         {
+            CloseViewer(); // das Fenster zeigt die Bilder dieser Liste direkt an
             ClearPanel();
             foreach (Bitmap bm in Pictures) { bm.Dispose(); }
             Pictures.Clear();
@@ -216,10 +217,26 @@ namespace mySQL_Projektverwaltung
         private void OpenViewer(int index)
         {
             if (index < 0 || index >= Pictures.Count) { return; }
-            using (PictureViewer viewer = new PictureViewer(Pictures, index))
+            // Nicht modal: Das Projektauswahlfenster und das Hauptfenster bleiben bedienbar.
+            // Beim Projektwechsel (oder Löschen eines Bildes) wird das Fenster automatisch geschlossen.
+            CloseViewer();
+            PictureViewer viewer = new PictureViewer(Pictures, index);
+            openViewer = viewer;
+            viewer.FormClosed += (s, e) =>
             {
-                viewer.ShowDialog(FindForm());
-            }
+                if (ReferenceEquals(openViewer, viewer)) { openViewer = null; }
+                viewer.Dispose();
+            };
+            viewer.Show(FindForm());
+        }
+
+        private PictureViewer openViewer;
+
+        private void CloseViewer()
+        {
+            PictureViewer v = openViewer;
+            openViewer = null;
+            if (v != null && !v.IsDisposed) { v.Close(); }
         }
 
         private void SavePicture(int index)
@@ -665,6 +682,7 @@ namespace mySQL_Projektverwaltung
                 MessageBox.Show("Das Bild konnte keiner Datenbank-ID zugeordnet werden und wird nur aus der Ansicht entfernt.");
             }
 
+            CloseViewer();
             Bitmap removed = Pictures[index];
             Pictures.RemoveAt(index);
             PictureIds.RemoveAt(index);

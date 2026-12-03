@@ -330,24 +330,25 @@ namespace mySQL_Projektverwaltung
                                 }
                                 else
                                 {
-                                    int sumTime = 0;
+                                    decimal sumTime = 0m;
                                     foreach (DataRow row in dthour.Rows)
                                     {
                                         //Prepare Date to be showed in Short Form
                                         DateTime date;
                                         DateTime.TryParse(row["date"].ToString(), out date);
                                         //Summ Time
-                                        Int32.TryParse(row["time_h"].ToString(), out int j);
+                                        decimal j = 0m;
+                                        if (row["time_h"] != DBNull.Value) { try { j = Convert.ToDecimal(row["time_h"]); } catch (Exception) { j = 0m; } }
                                         sumTime = sumTime + j;
 
                                         //Add DataRow to PDF
                                         x.Cell().Text(date.ToShortDateString()).AlignLeft();
                                         x.Cell().BorderVertical(1).Text(row["description"].ToString()).ClampLines(1).AlignCenter();
-                                        x.Cell().Text(row["time_h"].ToString()).AlignRight();
+                                        x.Cell().Text(TimeUtil.FormatHours(j)).AlignRight();
                                     }
                                     x.Cell().Text("_").FontColor(Colors.Transparent);
                                     x.Cell().Text("Summe :").AlignRight();
-                                    x.Cell().Text(sumTime.ToString()).AlignRight();
+                                    x.Cell().Text(TimeUtil.FormatHours(sumTime)).AlignRight();
                                     //x.Item().HTML(handler =>
                                     //{
                                     //    handler.SetHtml(html);

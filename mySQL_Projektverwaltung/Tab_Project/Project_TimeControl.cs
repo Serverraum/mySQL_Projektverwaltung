@@ -15,6 +15,15 @@ namespace mySQL_Projektverwaltung
         private readonly DataGridViewTextBoxColumn colDesc = new DataGridViewTextBoxColumn();
         private readonly DataGridViewTextBoxColumn colHours = new DataGridViewTextBoxColumn();
 
+        // true, solange die Spalte time_h ein Ganzzahlfeld (INT) ist: dann nur ganze Stunden zulassen, sonst würde MySQL
+        // Nachkommastellen stillschweigend runden (0,25 h würde zu 0 h). Sicherer Startwert, bis die Spalte geprüft ist.
+        private bool wholeHoursOnly = true;
+        private bool columnTypeChecked;
+
+        private const string WholeHoursMessage =
+            "Das Datenbankfeld für die Stunden (time_h) ist eine Ganzzahl (INT), es sind daher nur ganze Stunden möglich.\r\n"
+            + "Für Teilstunden kann die Spalte auf DECIMAL(6,2) umgestellt werden (nach einem Neustart des Programms erkannt).";
+
         // Stoppuhr
         private readonly System.Windows.Forms.Timer uiTimer = new System.Windows.Forms.Timer();
         private bool timerRunning;
@@ -88,9 +97,38 @@ namespace mySQL_Projektverwaltung
             // Läuft die Stoppuhr noch für ein anderes Projekt, nicht stillschweigend verlieren.
             if (timerRunning && projId != timerProjID) { ResolveRunningTimerOnProjectChange(); }
             projID = projId;
+            if (!columnTypeChecked) { DetectHoursColumnType(); }
             tlpEntry.Enabled = projId > 0;
             ReadDataProjHours();
         }
+
+        /// <summary>Prüft einmal, ob time_h ein Ganzzahlfeld ist (information_schema; bei Fehlern/SQLite bleibt es bei "nur ganze Stunden").</summary>
+        private void DetectHoursColumnType()
+        {
+            try
+            {
+                DbConnParam.DbConn.Instance.DbAddCmd(
+                    "SELECT CAST(DATA_TYPE AS CHAR) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'projtime' AND COLUMN_NAME = 'time_h'");
+                string type = DbConnParam.DbConn.Instance.DbScalarString("").Trim().ToLowerInvariant();
+                if (type.Length > 0)
+                {
+                    wholeHoursOnly = type == "int" || type == "integer" || type == "smallint" || type == "mediumint" || type == "bigint" || type == "tinyint";
+                    columnTypeChecked = true;
+                    Log.Info("Arbeitszeit: time_h hat Typ '" + type + "' -> " + (wholeHoursOnly ? "nur ganze Stunden" : "Teilstunden erlaubt"));
+                }
+                else
+                {
+                    Log.Warn("Arbeitszeit: Typ von time_h nicht ermittelbar, es werden nur ganze Stunden zugelassen.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Arbeitszeit: Typ von time_h nicht ermittelbar (" + ex.Message + "), es werden nur ganze Stunden zugelassen.");
+            }
+            tbHours.PlaceholderText = wholeHoursOnly ? "Std. (ganze)" : "Std.";
+        }
+
+        private static bool IsWhole(decimal h) { return h == Math.Floor(h); }
 
         // ------------------------------------------------------------------------------------------
         // Neuer Eintrag (Eingabezeile)
@@ -103,6 +141,13 @@ namespace mySQL_Projektverwaltung
             if (!TimeUtil.TryParseHours(tbHours.Text, out hours) || hours <= 0m)
             {
                 MessageBox.Show(this, "Bitte eine Dauer größer 0 eingeben, z. B. 1,5 oder 1:30 oder 90m.", "Arbeitszeit", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                tbHours.Focus();
+                tbHours.SelectAll();
+                return;
+            }
+            if (wholeHoursOnly && !IsWhole(hours))
+            {
+                MessageBox.Show(this, WholeHoursMessage, "Arbeitszeit", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 tbHours.Focus();
                 tbHours.SelectAll();
                 return;
@@ -172,11 +217,20 @@ namespace mySQL_Projektverwaltung
             else
             {
                 TimeSpan elapsed = StopTimer();
-                decimal hours = TimeUtil.ElapsedToHours(elapsed);
+                decimal hours = StopwatchHours(elapsed);
                 tbHours.Text = TimeUtil.FormatHours(hours);
                 Status.Set("Stoppuhr: " + TimeUtil.FormatElapsed(elapsed) + " (" + TimeUtil.FormatHours(hours) + " h) - Beschreibung eingeben und Hinzufügen");
                 tbDesc.Focus();
             }
+        }
+
+        /// <summary>Gelaufene Zeit als Stunden: mit Ganzzahlfeld auf ganze Stunden gerundet (mindestens 1), sonst auf 0,01.</summary>
+        private decimal StopwatchHours(TimeSpan elapsed)
+        {
+            decimal h = TimeUtil.ElapsedToHours(elapsed);
+            if (!wholeHoursOnly) { return h; }
+            h = Math.Round(h, 0, MidpointRounding.AwayFromZero);
+            return h < 1m ? 1m : h;
         }
 
         private TimeSpan StopTimer()
@@ -208,7 +262,7 @@ namespace mySQL_Projektverwaltung
             {
                 string description = tbDesc.Text.Trim();
                 if (description.Length == 0) { description = "Stoppuhr"; }
-                InsertEntry(timerProjID, DateTime.Now, description, TimeUtil.ElapsedToHours(elapsed));
+                InsertEntry(timerProjID, DateTime.Now, description, StopwatchHours(elapsed));
                 tbDesc.Clear();
                 tbHours.Clear();
                 Status.Set("Stoppuhr-Zeit gespeichert");
@@ -263,6 +317,12 @@ namespace mySQL_Projektverwaltung
                 if (hours < 0m || hours > TimeUtil.MaxHours)
                 {
                     MessageBox.Show(this, "Die Dauer muss zwischen 0 und " + TimeUtil.FormatHours(TimeUtil.MaxHours) + " Stunden liegen.", "Arbeitszeit", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    BeginInvoke(new Action(() => ReadDataProjHours(id)));
+                    return;
+                }
+                if (wholeHoursOnly && !IsWhole(hours))
+                {
+                    MessageBox.Show(this, WholeHoursMessage, "Arbeitszeit", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     BeginInvoke(new Action(() => ReadDataProjHours(id)));
                     return;
                 }

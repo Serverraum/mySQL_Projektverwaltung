@@ -161,8 +161,8 @@ namespace mySQL_Projektverwaltung
             }
             try
             {
-                // Gewähltes Datum mit der aktuellen Uhrzeit (wie bisher wird ein Zeitpunkt gespeichert).
-                DateTime when = dtpDate.Value.Date + DateTime.Now.TimeOfDay;
+                // projTime.date ist ein reines DATE-Feld: nur das Datum speichern.
+                DateTime when = dtpDate.Value.Date;
                 long id = InsertEntry((long)projID, when, description, hours);
                 Status.Set("Gespeichert");
                 tbDesc.Clear();
@@ -187,7 +187,7 @@ namespace mySQL_Projektverwaltung
 
             string sql = @"INSERT INTO projTime (date, description, time_h, projID, LSID, AGID) VALUES (@date, @description, @time_h, @projID, @LSID, @AGID)";
             DbConnParam.DbConn.Instance.DbAddCmd(sql);
-            DbConnParam.DbConn.Instance.CmdAddParam("@date", date.ToString("s"));
+            DbConnParam.DbConn.Instance.CmdAddParam("@date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             DbConnParam.DbConn.Instance.CmdAddParam("@description", description);
             DbConnParam.DbConn.Instance.CmdAddParam("@time_h", hours);
             DbConnParam.DbConn.Instance.CmdAddParam("@projID", forProjID);
@@ -331,7 +331,7 @@ namespace mySQL_Projektverwaltung
                 string sql = @"UPDATE projTime set date=@date, description=@description, time_h=@time_h WHERE ID=@id";
                 DbConnParam.DbConn.Instance.DbAddCmd(sql);
                 DbConnParam.DbConn.Instance.CmdAddParam("@id", id);
-                DbConnParam.DbConn.Instance.CmdAddParam("@date", ((DateTime)rv["Datum"]).ToString("s"));
+                DbConnParam.DbConn.Instance.CmdAddParam("@date", ((DateTime)rv["Datum"]).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                 DbConnParam.DbConn.Instance.CmdAddParam("@description", description);
                 DbConnParam.DbConn.Instance.CmdAddParam("@time_h", hours);
                 DbConnParam.DbConn.Instance.DbExecuteNonQuery();
